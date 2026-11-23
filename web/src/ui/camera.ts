@@ -111,6 +111,7 @@ export function openCamera(onShot: (blob: Blob, meta: { foldOnGuide: boolean; an
     const pages = state.pages;
     sheet.replaceChildren(
       h('div', { class: 'ps-head' }, h('b', {}, 'Your pages'), h('span', { class: 'ps-count' }, `${pages.length} total`), h('button', { class: 'btn', type: 'button', onclick: () => toggleSheet(false) }, 'Close')),
+      pages.length > 1 ? h('p', { class: 'ps-hint' }, 'Tap a page to edit it. Use the arrows to change the order.') : h('span', {}),
       pages.length === 0 ? h('p', { class: 'ps-empty' }, 'No pages yet.') :
       h('ul', { class: 'ps-grid' }, ...pages.map((p, i) => {
         const img = h('img', { alt: `Page ${i + 1}`, draggable: 'false' });
@@ -120,8 +121,8 @@ export function openCamera(onShot: (blob: Blob, meta: { foldOnGuide: boolean; an
           h('span', { class: 'ps-n' }, String(i + 1)),
           h('button', { class: 'ps-del', type: 'button', 'aria-label': `Delete page ${i + 1}`, onclick: () => removePages([p.id]) }, icon('minus', 14)),
           h('div', { class: 'ps-move' },
-            h('button', { type: 'button', 'aria-label': `Move page ${i + 1} earlier`, disabled: i === 0, onclick: () => movePage(p.id, -1) }, '‹'),
-            h('button', { type: 'button', 'aria-label': `Move page ${i + 1} later`, disabled: i === pages.length - 1, onclick: () => movePage(p.id, 1) }, '›')));
+            h('button', { type: 'button', 'aria-label': `Move page ${i + 1} earlier`, disabled: i === 0, onclick: () => movePage(p.id, -1) }, icon('chevron-left', 18)),
+            h('button', { type: 'button', 'aria-label': `Move page ${i + 1} later`, disabled: i === pages.length - 1, onclick: () => movePage(p.id, 1) }, icon('chevron-right', 18))));
       })));
   };
   const toggleSheet = (open: boolean) => { sheetOpen = open; paintSheet(); };

@@ -1,6 +1,8 @@
+import { limitBytes, limitLabel, formatExact, SIZE_LIMITS, type SizeUnit } from '../core/bytes';
+import { compressToTarget } from '../core/compress';
 import { buildPdf, defaultName, pdfOverheadBytes, PAGE_SIZES, pickQualityForTarget, QUALITIES, safeFileName, type PageSizeName, type QualityName } from '../core/pdf';
 import { chips, download, formatBytes, h, openSheet, toast } from '../dom';
-import { canvasToBlob, renderPage } from '../imaging';
+import { canvasToBlob, reencodeJpeg, renderPage } from '../imaging';
 import { currentDoc, recordExport, state } from '../store';
 import { icon } from './icons';
 import { thumbUrl } from './thumbs';
@@ -24,18 +26,22 @@ export function openExport(): void {
   let size: PageSizeName = 'a4';
   let quality: QualityName = 'high';
   let busy = false;
+  let limitId = 'none';
+  let limit: number | null = null; // the size limit in bytes, when one is chosen
   let closed = false;
   let estimating = true; // stops as soon as the real export starts, so two full renders never run at once
   const estimates: Partial<Record<QualityName, number>> = {};
 
   openSheet((close) => {
     const input = h('input', { type: 'text', value: name, maxlength: '100', oninput: () => { name = input.value; } });
-    const target = h('input', { type: 'number', min: '0.05', step: '0.1', inputmode: 'decimal', placeholder: 'e.g. 2', 'aria-describedby': 'size-hint' });
+    const customValue = h('input', { type: 'number', min: '1', step: 'any', inputmode: 'decimal', placeholder: 'e.g. 150', 'aria-describedby': 'size-hint' });
+    const customUnit = h('select', { 'aria-label': 'Unit' }, h('option', { value: 'KB' }, 'KB'), h('option', { value: 'MB' }, 'MB'));
+    const customRow = h('div', { class: 'limit-custom', hidden: true }, h('label', { class: 'field' }, 'Largest size', customValue), customUnit);
     const progress = h('progress', { max: '1', value: '0', hidden: true, 'aria-label': 'Export progress' });
     const status = h('div', { class: 'hint', role: 'status' });
     const sizeHint = h('div', { class: 'hint', id: 'size-hint', role: 'status' }, 'Calculating…');
     const dl = h('button', { class: 'btn primary' }, 'Create PDF');
-    const share = h('button', { class: 'btn' }, icon('share', 20), 'Share');
+    const share = h('button', { class: 'btn' }, icon('share', 20), 'Create and share');
     const cancel = h('button', { class: 'btn', style: 'border-color:transparent;background:transparent', onclick: close }, 'Keep scanning');
     const saved = h('div', { class: 'saved', hidden: true, role: 'status' });
     const form = h('div', { class: 'xform' });
@@ -54,15 +60,24 @@ export function openExport(): void {
       const e = estimates[QUALITIES[i].id];
       b.querySelector('.size')!.textContent = e === undefined ? 'Calculating…' : `≈ ${formatBytes(e)}`;
     });
-    const applyTarget = () => {
-      const mb = parseFloat(target.value);
-      if (!Number.isFinite(mb) || mb <= 0) { sizeHint.textContent = Object.keys(estimates).length === QUALITIES.length ? '' : sizeHint.textContent; return; }
-      if (Object.keys(estimates).length < QUALITIES.length) { sizeHint.textContent = 'Still calculating…'; return; }
-      const pick = pickQualityForTarget(estimates, mb * 1048576);
-      if (pick) { select(pick); sizeHint.textContent = `${QUALITIES.find((q) => q.id === pick)!.label} fits under ${mb} MB (≈ ${formatBytes(estimates[pick]!)}).`; }
-      else { select('tiny'); sizeHint.textContent = `Even Tiny is about ${formatBytes(estimates.tiny!)}.`; }
+    const currentLimit = (): number | null => {
+      if (limitId === 'none') return null;
+      if (limitId === 'custom') return limitBytes(parseFloat(customValue.value), customUnit.value as SizeUnit);
+      return SIZE_LIMITS.find((l) => l.id === limitId)?.bytes ?? null;
     };
-    target.addEventListener('input', applyTarget);
+    const ready = () => Object.keys(estimates).length === QUALITIES.length;
+    const applyLimit = () => {
+      limit = currentLimit();
+      customRow.hidden = limitId !== 'custom';
+      if (limit === null) { if (ready()) sizeHint.textContent = limitId === 'custom' ? 'Type the largest size the form allows.' : ''; return; }
+      if (!ready()) { sizeHint.textContent = 'Still calculating…'; return; }
+      const pick = pickQualityForTarget(estimates, limit);
+      if (pick) { select(pick); sizeHint.textContent = `${QUALITIES.find((q) => q.id === pick)!.label} fits under ${limitLabel(limit)} (≈ ${formatBytes(estimates[pick]!)}).`; }
+      else { select('tiny'); sizeHint.textContent = `Even Tiny is about ${formatBytes(estimates.tiny!)}. It will be squeezed further to fit under ${limitLabel(limit)} if it can.`; }
+    };
+    customValue.addEventListener('input', applyLimit);
+    customUnit.addEventListener('change', applyLimit);
+    const limitChips = chips([{ id: 'none', label: 'No limit' }, ...SIZE_LIMITS.map((l) => ({ id: l.id, label: limitLabel(l.bytes) })), { id: 'custom', label: 'Custom' }], limitId, (id) => { limitId = id; applyLimit(); if (id === 'custom') customValue.focus(); });
 
     const strip = h('ul', { class: 'thumbstrip', 'aria-label': 'Pages in the PDF' });
     state.pages.forEach((p, i) => {
@@ -94,11 +109,11 @@ export function openExport(): void {
         for (const q of QUALITIES) estimates[q.id] = (total[q.id] ?? 0) * scale + pdfOverheadBytes(count);
         drawSizes();
         sizeHint.textContent = '';
-        applyTarget();
+        applyLimit();
       } catch { if (!closed) sizeHint.textContent = 'Could not estimate sizes.'; }
     })();
 
-    async function build(): Promise<{ bytes: Uint8Array; file: string }> {
+    async function build(): Promise<{ bytes: Uint8Array; file: string; reached: boolean }> {
       const q = QUALITIES.find((x) => x.id === quality)!;
       const jpegs = [];
       for (let i = 0; i < state.pages.length; i++) {
@@ -110,15 +125,27 @@ export function openExport(): void {
         canvas.width = canvas.height = 0; // release memory
       }
       const file = safeFileName(name);
-      return { bytes: await buildPdf(jpegs, size, file), file: `${file}.pdf` };
+      let bytes = await buildPdf(jpegs, size, file);
+      let reached = true;
+      if (limit !== null && bytes.length > limit) { // the limit always wins: shrink the photos step by step until it fits
+        progress.removeAttribute('value');
+        const r = await compressToTarget(bytes, limit, reencodeJpeg, (i, n) => { status.textContent = `Fitting under ${limitLabel(limit!)}… ${i + 1}/${n}`; });
+        bytes = r.bytes; reached = r.reached;
+      }
+      return { bytes, file: `${file}.pdf`, reached };
     }
     async function run(action: 'download' | 'share') {
       if (busy || state.pages.length === 0) return;
-      busy = true; estimating = false; progress.hidden = false; [dl, share, input, target].forEach((e) => ((e as HTMLButtonElement).disabled = true));
+      busy = true; estimating = false; progress.hidden = false; [dl, share, input, customValue].forEach((e) => ((e as HTMLButtonElement).disabled = true));
       try {
-        const { bytes, file } = await build();
-        status.textContent = `${file} · ${formatBytes(bytes.length)}`;
-        form.hidden = true; saved.hidden = false; saved.replaceChildren(h('div', { class: 'bigcheck' }, icon('check', 40)), h('strong', {}, 'PDF saved'), h('small', {}, `${file} · ${state.pages.length} pages · ${formatBytes(bytes.length)}`)); dl.textContent = 'Download again';
+        const { bytes, file, reached } = await build();
+        status.textContent = '';
+        const verdict = limit === null ? '' : reached ? ` · under the ${limitLabel(limit)} limit` : ` · over the ${limitLabel(limit)} limit: this is the smallest it can be, try fewer pages or a larger limit`;
+        form.hidden = true; saved.hidden = false;
+        saved.replaceChildren(h('div', { class: 'bigcheck' }, icon('check', 40)), h('strong', {}, 'PDF saved'), h('span', { class: 'sv-file' }, file),
+          h('span', { class: 'sv-size' }, `${state.pages.length} page${state.pages.length === 1 ? '' : 's'} · ${formatBytes(bytes.length)}`),
+          h('small', { class: reached ? '' : 'warn' }, `${formatExact(bytes.length)}${verdict}`));
+        dl.textContent = 'Download again'; share.replaceChildren(icon('share', 20), 'Share');
         recordExport(file.replace(/\.pdf$/i, ''), bytes, state.pages.length); // kept with the document, so it can be downloaded again
         if (action === 'share') {
           const f = new File([bytes as BlobPart], file, { type: 'application/pdf' });
@@ -127,7 +154,7 @@ export function openExport(): void {
         } else { download(bytes, file); }
       } catch (e) {
         if ((e as DOMException).name !== 'AbortError') { toast('Could not make the PDF.'); status.textContent = 'Export failed.'; }
-      } finally { busy = false; progress.hidden = true; [dl, share, input, target].forEach((el) => ((el as HTMLButtonElement).disabled = false)); }
+      } finally { busy = false; progress.hidden = true; [dl, share, input, customValue].forEach((el) => ((el as HTMLButtonElement).disabled = false)); }
     }
     dl.addEventListener('click', () => void run('download'));
     share.addEventListener('click', () => void run('share'));
@@ -136,18 +163,15 @@ export function openExport(): void {
     status.textContent = '';
     return [
       h('h2', {}, 'Make PDF', h('small', {}, `${n} page${n === 1 ? '' : 's'}`)),
-      saved,
-      (form.append(strip,
-        h('label', { class: 'field' }, 'File name', input),
-        h('h3', { class: 'lab', style: 'padding:12px 0 6px;margin:0' }, 'Image quality'), qualityRow, sizeHint,
-        h('details', { class: 'more' }, h('summary', {}, 'More options'),
-          h('div', { class: 'stack' },
-            h('div', {}, h('div', { class: 'hint' }, 'Page size'), chips(PAGE_SIZES, size, (id) => { size = id; })),
-            h('label', { class: 'field' }, 'Keep under (MB)', target),
-            ))), form),
-      progress, status,
-      h('div', { class: 'actions' }, share, dl),
-      h('div', { class: 'stack', style: 'margin-top:4px' }, cancel),
+      h('div', { class: 'sheet-body' },
+        saved,
+        (form.append(strip,
+          h('label', { class: 'field' }, 'File name', input),
+          h('h3', { class: 'lab', style: 'padding:12px 0 6px;margin:0' }, 'Image quality'), qualityRow,
+          h('h3', { class: 'lab', style: 'padding:14px 0 6px;margin:0' }, 'Size limit'), limitChips, customRow, sizeHint,
+          h('details', { class: 'more' }, h('summary', {}, 'More options'),
+            h('div', { class: 'stack' }, h('div', {}, h('div', { class: 'hint' }, 'Page size'), chips(PAGE_SIZES, size, (id) => { size = id; }))))), form)),
+      h('div', { class: 'sheet-foot' }, progress, status, h('div', { class: 'actions' }, share, dl), h('div', { class: 'stack', style: 'margin-top:4px' }, cancel)),
     ];
   }, 'Export PDF', () => { closed = true; });
 }

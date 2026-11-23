@@ -14,7 +14,7 @@
   :root {
     --bg: #0e0f13; --card: #1a1b1e; --text: #f2f2f3; --mut: #9a9ba2; --line: #2a2b2f;
     --acc: #8ea6ff; --acc-hi: #9db2ff; --on-acc: #10142a; --acc-soft: rgba(142, 166, 255, .16);
-    --ok: #4cd37b; --glass: rgba(255, 255, 255, .07); --gline: rgba(255, 255, 255, .12); --bar: rgba(26, 27, 30, .86);
+    --ok: #4cd37b; --glass: rgba(255, 255, 255, .07); --gline: rgba(255, 255, 255, .12); --bar: rgba(26, 27, 30, .86); --thumb-mat: #25262b;
     --shadow: 0 6px 20px rgba(0, 0, 0, .35);
     --tint: radial-gradient(110% 45% at 0% 0%, #1a2554 0%, transparent 62%), radial-gradient(80% 40% at 100% 8%, #2a1c3b 0%, transparent 58%);
   }
@@ -180,7 +180,7 @@ dialog .toasts { bottom: 24px; }
 .grid { list-style: none; margin: 0; padding: 14px 16px 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 @media (min-width: 720px) { .grid { grid-template-columns: repeat(4, 1fr); } }
 .card { position: relative; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 3px 10px rgba(0, 0, 0, .10); overflow: hidden; }
-.card .thumb { display: block; width: 100%; aspect-ratio: 3 / 4; border: 0; padding: 0; background: #fbfaf7; cursor: pointer; position: relative; }
+.card .thumb { display: block; width: 100%; aspect-ratio: 3 / 4; border: 0; padding: 0; background: var(--thumb-mat, #fbfaf7); cursor: pointer; position: relative; }
 .card .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .card[data-selected='true'] { box-shadow: 0 0 0 3px var(--acc), 0 3px 10px rgba(0, 0, 0, .10); }
 .card .check { position: absolute; left: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, .25); display: grid; place-items: center; color: #fff; }
@@ -217,6 +217,16 @@ dialog .toasts { bottom: 24px; }
 .qcard { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 14px; background: var(--glass); border: 1.5px solid var(--gline); text-align: left; cursor: pointer; }
 .qcard strong { flex: 1; } .qcard .note { color: var(--mut); font-size: .8rem; display: none; } .qcard .size { color: var(--mut); font-size: .85rem; }
 .qcard[aria-checked='true'] { border-color: var(--acc); background: var(--acc-soft); }
+.sheet:has(> .sheet-foot) { display: flex; flex-direction: column; overflow: hidden; }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sheet-foot { flex: none; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 8px; }
+.sheet-foot:empty { display: none; }
+.limit-custom { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.limit-custom .field { flex: 1; }
+.limit-custom select { min-height: 46px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--gline); background: var(--glass); color: var(--text); font: inherit; }
+.saved .sv-file { color: var(--mut); word-break: break-all; }
+.saved .sv-size { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; }
+.saved small.warn { color: var(--danger); }
 .sheet .more summary { cursor: pointer; padding: 10px 2px; color: var(--acc); font-weight: 600; }
 .saved { text-align: center; padding: 6px 0 12px; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .saved small { color: var(--mut); }
@@ -233,6 +243,8 @@ dialog .toasts { bottom: 24px; }
 .stage canvas, .stage img { display: block; }
 .stage .overlay { position: absolute; inset: 0; pointer-events: none; }
 .stage-actions { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; z-index: 2; }
+.editor .stage { padding-top: 44px; box-sizing: border-box; }
+.editor .stage-actions { top: 6px; }
 .pill-btn { height: 34px; border-radius: 99px; padding: 0 14px; border: 0; background: rgba(0, 0, 0, .55); color: #fff; font-weight: 600; font-size: .85rem; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); cursor: pointer; }
 .handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 0; background: transparent; touch-action: none; cursor: grab; padding: 0; }
 .handle::after { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--acc); box-shadow: 0 2px 6px rgba(0, 0, 0, .4); }

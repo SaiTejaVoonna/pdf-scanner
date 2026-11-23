@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased (work branch, not in the live app)
+- Web, Make PDF: sizes are now exact and the same everywhere (1 KB = 1,000 bytes, as phones and Chrome show it; a file inside a limit counted this way is also inside it counted in 1,024s). New size limit chips (50 KB to 2 MB, or your own number in KB or MB) that squeeze the PDF until it fits and say so, with the exact byte count. Action buttons stay in view on a small screen; "Create and share" is named for what it does; the saved screen no longer repeats the file line.
+- Web: sharper page thumbnails; no stray focus ring after opening the page editor; "Full image" sits in its own strip; the pages tray on the camera is shorter with clearer reorder arrows; page cards no longer glare in dark mode.
+- Web, Black & white: thinner, cleaner text (light is evened out first, then a soft threshold) instead of swollen blobs.
 - Android: new `webapp/` module packs the web app as an offline Android app (camera, file picker, share, save to Downloads, back button). Built and lint-clean; not yet tried on a phone.
 - Web, **engine v2**: a larger corner model (2.8 MB, against 1 MB) that also predicts which part of the photo is page and checks its own corners against that. On the 300-photo benchmark good crops (IoU >= 0.8) rise from 54% to 69% and false green falls from 6% to 2%; the page is found as often as before (94%). The model's two hot loops now run in a 4 KB WebAssembly module with SIMD (no library; TypeScript loops remain as the fallback), so the larger model takes about a fifth of the time the old one did in desktop Chromium (not yet measured on a phone). Engine v1 stays in the repository and one line switches back. 137 unit tests, 57 browser tests.
 

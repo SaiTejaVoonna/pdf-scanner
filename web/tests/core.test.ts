@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
+import { formatBytes, formatExact, limitBytes, limitLabel, SIZE_LIMITS } from '../src/core/bytes';
 import { applyFilter, blackAndWhite, enhance, grayscale } from '../src/core/filters';
 import { area, fullQuad, isConvex, isFullFrame, isValidCrop, orderPoints, signedArea, type Quad } from '../src/core/geometry';
 import { boxBlur, createImg, downscale, sampleFactor } from '../src/core/image';
@@ -74,20 +75,36 @@ describe('warp', () => {
   });
 });
 
+describe('file sizes', () => {
+  it('counts 1 KB as 1,000 bytes and shows one decimal for KB and two for MB', () => {
+    expect(formatBytes(0)).toBe('0 B'); expect(formatBytes(999)).toBe('999 B'); expect(formatBytes(1000)).toBe('1.0 KB');
+    expect(formatBytes(344_064)).toBe('344.1 KB'); expect(formatBytes(999_949)).toBe('999.9 KB'); expect(formatBytes(1_370_000)).toBe('1.37 MB');
+  });
+  it('spells out exact byte counts', () => { expect(formatExact(344_064)).toBe('344,064 bytes'); expect(formatExact(1)).toBe('1 byte'); });
+  it('turns a typed limit into whole bytes, rounded down, and rejects nonsense', () => {
+    expect(limitBytes(200, 'KB')).toBe(200_000); expect(limitBytes(1.5, 'MB')).toBe(1_500_000); expect(limitBytes(0.0015, 'MB')).toBe(1500);
+    expect(limitBytes(0, 'KB')).toBeNull(); expect(limitBytes(-5, 'MB')).toBeNull(); expect(limitBytes(NaN, 'KB')).toBeNull();
+  });
+  it('labels limits the way a form would write them', () => { expect(limitLabel(50_000)).toBe('50 KB'); expect(limitLabel(1_000_000)).toBe('1 MB'); expect(limitLabel(1_500_000)).toBe('1.5 MB'); });
+  it('a file within a limit counted in 1,000s is also within it counted in 1,024s', () => {
+    for (const l of SIZE_LIMITS) expect(l.bytes).toBeLessThanOrEqual(l.bytes % 1000 === 0 && l.bytes >= 1_000_000 ? (l.bytes / 1_000_000) * 1_048_576 : (l.bytes / 1000) * 1024);
+  });
+});
+
 describe('filters', () => {
   it('grayscale equalises channels with luma weights', () => {
     const img = createImg(3, 1); img.data.set([...rgb(255, 0, 0), ...rgb(0, 255, 0), ...rgb(0, 0, 255)]);
     grayscale(img);
     expect([img.data[0], img.data[4], img.data[8]]).toEqual([76, 149, 29]);
   });
-  it('black and white yields only black/white and handles uneven light', () => {
+  it('black and white turns ink dark and paper white, with soft edges, and handles uneven light', () => {
     const w = 120, h = 60, img = createImg(w, h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = 240 - Math.floor((x * 130) / w); img.data.set(rgb(p, p, p), (y * w + x) * 4); }
     for (const cx of [10, 60, 110]) for (let y = 20; y < 40; y++) for (let x = cx; x < cx + 3; x++) { const p = Math.floor((240 - Math.floor((x * 130) / w)) * 0.55); img.data.set(rgb(p, p, p), (y * w + x) * 4); }
     blackAndWhite(img);
-    for (let i = 0; i < w * h; i++) expect([0, 255]).toContain(img.data[i * 4]);
-    for (const cx of [10, 60, 110]) expect(img.data[(30 * w + cx + 1) * 4]).toBe(0);
-    expect(img.data[(10 * w + 100) * 4]).toBe(255); expect(img.data[(10 * w + 5) * 4]).toBe(255);
+    for (let i = 0; i < w * h; i++) { const v = img.data[i * 4]; expect(img.data[i * 4 + 1]).toBe(v); expect(img.data[i * 4 + 2]).toBe(v); }
+    for (const cx of [10, 60, 110]) expect(img.data[(30 * w + cx + 1) * 4]).toBeLessThan(30);
+    expect(img.data[(10 * w + 100) * 4]).toBeGreaterThan(245); expect(img.data[(10 * w + 5) * 4]).toBeGreaterThan(245);
   });
   it('enhance removes the shadow gradient, keeps ink dark and coloured', () => {
     const w = 256, h = 160, img = createImg(w, h);

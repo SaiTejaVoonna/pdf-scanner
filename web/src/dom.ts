@@ -30,6 +30,13 @@ export function toast(message: string, action?: { label: string; run: () => void
   setTimeout(() => { t.remove(); if (host && !host.childElementCount) host.remove(); }, action ? 6000 : 3500);
 }
 
+// A tap that opens a screen should not leave a keyboard focus ring on its first button; a key press still does.
+let viaKeyboard = false;
+if (typeof addEventListener === 'function') {
+  addEventListener('keydown', () => { viaKeyboard = true; }, true);
+  addEventListener('pointerdown', () => { viaKeyboard = false; }, true);
+}
+
 /** Opens a modal <dialog> built by `build`; removed from the DOM when closed. `close(value)` resolves nothing special. */
 export function openDialog(build: (close: () => void) => HTMLElement, label: string, onClosed?: () => void): HTMLDialogElement {
   const dialog = h('dialog', { 'aria-label': label });
@@ -38,6 +45,7 @@ export function openDialog(build: (close: () => void) => HTMLElement, label: str
   dialog.addEventListener('close', () => { dialog.remove(); onClosed?.(); });
   document.body.append(dialog);
   dialog.showModal();
+  if (!viaKeyboard) (document.activeElement as HTMLElement | null)?.blur?.();
   return dialog;
 }
 
@@ -97,7 +105,7 @@ export function download(bytes: Uint8Array | Blob, filename: string, type = 'app
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export const formatBytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+export { formatBytes } from './core/bytes';
 
 /** An in-app question with two buttons (the browser's own pop-ups can be blocked or hidden on phones). Resolves true on the main button. */
 export function askConfirm(title: string, text: string, ok = 'Delete', danger = true): Promise<boolean> {

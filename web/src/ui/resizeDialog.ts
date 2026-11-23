@@ -1,6 +1,7 @@
 import { safeFileName } from '../core/pdf';
 import { fitBox, fitWithin, outputName, padJpeg, searchQuality, toPixels, type Unit } from '../core/sizing';
 import { zipStore } from '../core/zip';
+import { KB } from '../core/bytes';
 import { chips, download, formatBytes, h, openDialog, toast } from '../dom';
 import { canvasToBlob, decode } from '../imaging';
 import { icon } from './icons';
@@ -73,7 +74,7 @@ export function openResize(): void {
       if (sizeId === 'custom') { const v = Math.round(Number(custom.value)); return Number.isFinite(v) && v >= 16 ? v : null; }
       return SIZES.find((s) => s.id === sizeId)!.side;
     };
-    const kb = (el: HTMLInputElement): number | null => { const v = Number(el.value); return el.value && v > 0 ? Math.floor(v * 1024) : null; };
+    const kb = (el: HTMLInputElement): number | null => { const v = Number(el.value); return el.value && v > 0 ? Math.floor(v * KB) : null; };
     const exactSize = (): [number, number] | null => {
       const w = Number(wIn.value), hh = Number(hIn.value), dpi = Number(dpiIn.value);
       if (!(w > 0) || !(hh > 0) || (unit === 'mm' && !(dpi >= 50))) return null;

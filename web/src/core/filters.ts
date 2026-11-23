@@ -20,10 +20,13 @@ export function grayscale(img: Img): void {
 }
 
 /**
- * Adaptive (Bradley-Roth) threshold: a pixel turns black when it is clearly darker than the average of its
- * neighbourhood, so shadows and uneven light do not defeat it and blank paper stays white.
+ * Black and white for text: the paper's light is evened out first (shadows and a dark photo become white paper), then a pixel
+ * turns dark only when it is clearly darker than its neighbourhood. The change from white to black is a short soft ramp, not a
+ * hard cut, so strokes stay thin and edges smooth: thin text is not swollen into blobs, and blank paper stays white.
+ * `lo` and `hi` are the ratios to the local average where a pixel is fully black and fully white.
  */
-export function blackAndWhite(img: Img, sensitivity = 0.12): void {
+export function blackAndWhite(img: Img, lo = 0.78, hi = 0.95): void {
+  enhance(img, 1); // light evened out, no extra ink darkening
   const { width: w, height: h, data: d } = img;
   const gray = new Int32Array(w * h);
   for (let i = 0; i < w * h; i++) gray[i] = luma(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
@@ -32,15 +35,15 @@ export function blackAndWhite(img: Img, sensitivity = 0.12): void {
     let row = 0;
     for (let x = 0; x < w; x++) { row += gray[y * w + x]; integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + row; }
   }
-  const radius = Math.max(8, Math.floor(Math.min(w, h) / 16));
-  const factor = 1 - sensitivity;
+  const radius = Math.max(8, Math.floor(Math.min(w, h) / 24));
   for (let y = 0; y < h; y++) {
     const y0 = Math.max(0, y - radius), y1 = Math.min(h - 1, y + radius);
     for (let x = 0; x < w; x++) {
       const x0 = Math.max(0, x - radius), x1 = Math.min(w - 1, x + radius);
       const count = (x1 - x0 + 1) * (y1 - y0 + 1);
       const sum = integral[(y1 + 1) * (w + 1) + x1 + 1] - integral[y0 * (w + 1) + x1 + 1] - integral[(y1 + 1) * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
-      const v = gray[y * w + x] * count < sum * factor ? 0 : 255;
+      const t = Math.min(1, Math.max(0, (gray[y * w + x] / Math.max(sum / count, 1) - lo) / (hi - lo)));
+      const v = Math.round(255 * t * t * (3 - 2 * t));
       const o = (y * w + x) * 4;
       d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255;
     }

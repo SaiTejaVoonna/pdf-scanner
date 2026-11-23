@@ -87,17 +87,20 @@ test('export shows the estimated size of each quality and can pick one that fits
   const [high, tiny] = [await kb(/^High/), await kb(/^Tiny/)];
   expect(tiny).toBeLessThan(high);
   // A generous limit keeps High; an impossible one says so and falls back to Tiny.
-  await dlg.getByText('More options').click();
-  await dlg.getByLabel(/Keep under \(MB\)/).fill('50');
+  await dlg.getByRole('radio', { name: 'Custom' }).click();
+  await dlg.getByLabel('Unit').selectOption('MB');
+  await dlg.getByLabel('Largest size').fill('50');
   await expect(dlg.getByRole('radio', { name: /^High/ })).toHaveAttribute('aria-checked', 'true');
   await expect(dlg.getByText(/High fits under 50 MB/)).toBeVisible();
-  await dlg.getByLabel(/Keep under \(MB\)/).fill('0.001');
+  await dlg.getByLabel('Largest size').fill('0.001');
   await expect(dlg.getByRole('radio', { name: /^Tiny/ })).toHaveAttribute('aria-checked', 'true');
   await expect(dlg.getByText(/Even Tiny is about/)).toBeVisible();
-  // The real PDF is then built and its true size is shown.
+  // The real PDF is then built, squeezed as far as it goes, and its true size is shown in KB or MB and in exact bytes.
   const [download] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Create PDF' }).click()]);
   await download.path();
-  await expect(dlg.getByText(/\.pdf · [\d.]+ (KB|MB|B)/)).toBeVisible();
+  await expect(dlg.getByText(/^\d+ pages? · [\d.]+ (KB|MB|B)$/)).toBeVisible();
+  await expect(dlg.getByText(/^[\d,]+ bytes · over the 1 KB limit/)).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'Share' }).or(dlg.getByRole('button', { name: 'Download again' }))).toBeVisible();
 });
 
 test('selection mode applies bulk actions to the selected pages only', async ({ page }) => {
@@ -321,7 +324,8 @@ test('make-PDF sheet shows page count, thumbnails and quality cards; Keep scanni
   await expect(dlg.getByRole('heading', { name: /^Make PDF/ })).toBeVisible();
   await expect(dlg.getByText('3 pages', { exact: true })).toBeVisible();
   await expect(dlg.getByRole('list', { name: 'Pages in the PDF' }).locator('li')).toHaveCount(3);
-  await expect(dlg.getByRole('radio')).toHaveCount(4);
+  await expect(dlg.getByRole('radiogroup', { name: 'PDF quality' }).getByRole('radio')).toHaveCount(4);
+  await expect(dlg.getByRole('radio', { name: 'No limit' })).toHaveAttribute('aria-checked', 'true');
   await expect(dlg.getByRole('button', { name: 'Create PDF' })).toBeInViewport();
   await expect(dlg.getByRole('button', { name: 'Keep scanning' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -341,4 +345,18 @@ test('camera screen is honest: a framing guide and mode switch, no claim of live
   await expect(cam.getByText(/detected/i)).toHaveCount(0);
   await expect(cam.getByRole('button', { name: 'Show my pages' })).toContainText('1');
   await expect(cam.getByRole('button', { name: 'Close' })).toBeVisible();
+});
+
+test('a size limit chip makes the PDF fit, and the saved screen shows the exact size', async ({ page }) => {
+  await importImages(page, 3);
+  await page.getByRole('button', { name: /Make PDF/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Export PDF' });
+  await expect(dlg.getByRole('radio', { name: /Tiny.*≈ [\d.]+ (KB|MB)/ })).toBeVisible();
+  await dlg.getByRole('radio', { name: '200 KB' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Create PDF' }).click()]);
+  const size = readFileSync((await download.path())!).length;
+  const shown = await dlg.getByText(/^[\d,]+ bytes/).textContent();
+  expect(Number(shown!.match(/^([\d,]+) bytes/)![1].replace(/,/g, ''))).toBe(size);
+  if (/under the 200 KB limit/.test(shown!)) expect(size).toBeLessThanOrEqual(200_000);
+  else expect(shown).toMatch(/over the 200 KB limit/);
 });

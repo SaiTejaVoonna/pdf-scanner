@@ -103,7 +103,7 @@ export function openEditor(page: PageModel, resume?: PageDraftData): void {
   }
 
   const fit = () => {
-    const maxW = stage.clientWidth - 24, maxH = stage.clientHeight - 24;
+    const maxW = stage.clientWidth - 24, maxH = stage.clientHeight - 24 - 44; // 44: the strip at the top that holds "Full image", so it never sits on the picture
     return { maxW: Math.max(100, maxW), maxH: Math.max(100, maxH) };
   };
 

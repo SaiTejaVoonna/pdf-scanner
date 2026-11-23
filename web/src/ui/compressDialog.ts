@@ -1,4 +1,5 @@
 import { compressToTarget } from '../core/compress';
+import { KB, MB } from '../core/bytes';
 import { safeFileName } from '../core/pdf';
 import { fileCard, toolPage } from './toolPage';
 import { chips, download, formatBytes, h, openDialog, toast } from '../dom';
@@ -6,8 +7,8 @@ import { reencodeJpeg } from '../imaging';
 import { icon } from './icons';
 
 const SIZES = [
-  { id: 'gentle', label: 'Gentle', bytes: null }, { id: '2mb', label: '2 MB', bytes: 2 * 1048576 }, { id: '1mb', label: '1 MB', bytes: 1048576 },
-  { id: '500kb', label: '500 KB', bytes: 512000 }, { id: '200kb', label: '200 KB', bytes: 204800 }, { id: 'custom', label: 'Custom', bytes: null },
+  { id: 'gentle', label: 'Gentle', bytes: null }, { id: '2mb', label: '2 MB', bytes: 2 * MB }, { id: '1mb', label: '1 MB', bytes: MB },
+  { id: '500kb', label: '500 KB', bytes: 500 * KB }, { id: '200kb', label: '200 KB', bytes: 200 * KB }, { id: 'custom', label: 'Custom', bytes: null },
 ] as const;
 type SizeId = (typeof SIZES)[number]['id'];
 
@@ -31,7 +32,7 @@ export function openCompress(start?: { file: File }): void {
     picker.addEventListener('change', async () => { const f = picker.files?.[0]; picker.value = ''; if (f) await load(f); });
     if (start) void load(start.file);
     const target = (): number | null => {
-      if (sizeId === 'custom') { const v = Math.round(Number(custom.value)); return Number.isFinite(v) && v >= 10 ? v * 1024 : null; }
+      if (sizeId === 'custom') { const v = Math.round(Number(custom.value)); return Number.isFinite(v) && v >= 10 ? v * KB : null; }
       return SIZES.find((s) => s.id === sizeId)!.bytes;
     };
     go.addEventListener('click', async () => {
