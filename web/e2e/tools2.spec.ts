@@ -18,25 +18,28 @@ async function makePdf(page: Page): Promise<Buffer> {
   return readFileSync((await dl.path())!);
 }
 
-test('Rearrange pages: a new order with a page dropped and another copied, then turned', async ({ page }) => {
+test('Rearrange pages: look at the pages, move, copy, remove, turn and add a blank one', async ({ page }) => {
   const doc = await PDFDocument.create(); for (let i = 1; i <= 4; i++) doc.addPage([100 + i, 300]);
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('button', { name: /^Rearrange pages/ }).click();
   const dlg = page.getByRole('dialog', { name: 'Rearrange pages' });
   await dlg.locator('input[type=file]').setInputFiles({ name: 'book.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
-  await expect(dlg.getByLabel('New page order')).toHaveValue('1, 2, 3, 4');
-  await dlg.getByRole('button', { name: 'Reverse' }).click();
-  await expect(dlg.getByLabel('New page order')).toHaveValue('4-1');
-  await dlg.getByLabel('New page order').fill('3, 1, 1');
-  await dlg.getByRole('radio', { name: 'Right 90°' }).click();
+  const cards = dlg.getByRole('list', { name: 'Pages' }).locator('li');
+  await expect(cards).toHaveCount(4);
+  await dlg.getByRole('button', { name: 'Reverse' }).click();            // 4 3 2 1
+  await dlg.getByRole('button', { name: 'Remove page 1' }).click();      // 3 2 1
+  await dlg.getByRole('button', { name: 'Copy page 1' }).click();        // 3 3 2 1
+  await dlg.getByRole('button', { name: 'Rotate page 1 right' }).click();
+  await dlg.getByRole('button', { name: 'Move page 3 earlier' }).click(); // 3 2 3 1
+  await dlg.getByRole('button', { name: 'Add blank page' }).click();      // 3 2 3 1 blank
+  await expect(cards).toHaveCount(5);
   const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
   expect(dl.suggestedFilename()).toBe('book-rearranged.pdf');
   const out = await PDFDocument.load(readFileSync((await dl.path())!));
-  expect(out.getPages().map((p) => Math.round(p.getWidth()))).toEqual([103, 101, 101]);
-  expect(out.getPages().map((p) => p.getRotation().angle)).toEqual([90, 90, 90]);
-  await dlg.getByLabel('New page order').fill('9');
-  await dlg.getByRole('button', { name: 'Save' }).click();
-  await expect(dlg.getByRole('status')).toContainText('outside it');
+  expect(out.getPages().map((p) => Math.round(p.getWidth()))).toEqual([103, 102, 103, 101, 101]);
+  expect(out.getPages().map((p) => p.getRotation().angle)).toEqual([90, 0, 0, 0, 0]);
+  await dlg.getByRole('button', { name: 'Start over' }).click();
+  await expect(cards).toHaveCount(4);
 });
 
 test('ID card sheet puts two pages on each A4 sheet', async ({ page }) => {

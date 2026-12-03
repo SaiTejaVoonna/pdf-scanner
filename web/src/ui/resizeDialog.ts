@@ -7,8 +7,9 @@ import { chips, download, formatBytes, h, openDialog, toast } from '../dom';
 import { canvasToBlob, decode } from '../imaging';
 import { icon } from './icons';
 import { fileCard, toolPage } from './toolPage';
+import { orient, turned, type Turn } from './photoOps';
 
-interface Item { file: File; w: number; h: number }
+interface Item { file: File; w: number; h: number; bmp: ImageBitmap; url: string; turn: Turn; flip: boolean }
 interface Result { name: string; blob: Blob; w: number; h: number; before: number; note?: string }
 
 const SIZES = [
@@ -27,40 +28,71 @@ export function openResize(): void {
   let mode: 'side' | 'exact' = 'exact';
   let sizeId: SizeId = '1280';
   let format: 'jpeg' | 'png' | 'webp' = 'jpeg';
-  let turn: 0 | 90 | 180 | 270 = 0, flip = false;
+  let sel = 0;
   let fit: 'crop' | 'fit' = 'crop';
 
   openDialog((close) => {
-    const list = h('ul', { class: 'list' });
+    const list = h('ul', { class: 'pgrid rs-grid', 'aria-label': 'Your photos' });
+    const previewCanvas = h('canvas', { class: 'rs-canvas', role: 'img', 'aria-label': 'Preview of the resized photo' }) as HTMLCanvasElement;
+    const previewLabel = h('div', { class: 'rs-label', role: 'status' });
     const status = h('div', { class: 'hint', role: 'status' }, '');
     const resultList = h('ul', { class: 'result-list', 'aria-label': 'Resized images' });
     const picker = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
     const custom = h('input', { type: 'number', min: '64', max: '10000', step: '1', value: '1000', id: 'rs-custom', 'aria-label': 'Longest side in pixels' });
     const customField = h('label', { class: 'field', hidden: true }, 'Longest side (pixels)', custom);
-    const dims = dimPicker(FORM_PRESETS[0], () => undefined);
+    const dims = dimPicker(FORM_PRESETS[0], () => paintPreview());
     const cap = capPicker('Largest file');
     const minKb = h('input', { type: 'number', min: '1', step: '1', placeholder: 'No minimum', id: 'rs-min' });
     const go = h('button', { class: 'btn primary', disabled: true }, 'Resize');
     const zipBtn = h('button', { class: 'btn', hidden: true }, 'Download all (ZIP)');
 
-    const draw = () => {
-      list.replaceChildren(...items.map((it, i) => h('li', {},
-        h('span', {}, `${it.file.name} · ${it.w}×${it.h} · ${formatBytes(it.file.size)}`),
-        h('button', { class: 'icon-btn', 'aria-label': `Remove ${it.file.name}`, onclick: () => { items.splice(i, 1); draw(); } }, icon('close', 20)))));
-      go.disabled = items.length === 0;
-    };
-    picker.addEventListener('change', async () => {
-      for (const file of Array.from(picker.files ?? [])) {
-        try { const b = await decode(file); items.push({ file, w: b.width, h: b.height }); b.close(); }
-        catch { toast(`Skipped ${file.name}: not an image.`); }
-      }
-      picker.value = ''; draw();
-    });
-
     const sideLimit = (): number | null => {
       if (sizeId === 'custom') { const v = Math.round(Number(custom.value)); return Number.isFinite(v) && v >= 16 ? v : null; }
       return SIZES.find((s) => s.id === sizeId)!.side;
     };
+    /** Draws the selected photo the way it will be saved: turned, mirrored, and cut or fitted to the chosen size. */
+    const paintPreview = () => {
+      const it = items[sel];
+      previewBox.hidden = !it;
+      if (!it) return;
+      const sideways = it.turn % 180 !== 0, ow = sideways ? it.h : it.w, oh = sideways ? it.w : it.h;
+      const [tw, th] = mode === 'exact' ? (dims.size() ?? [ow, oh]) : fitWithin(ow, oh, sideLimit());
+      const dpr = Math.min(2, globalThis.devicePixelRatio || 1), k = Math.min(300 / tw, 190 / th);
+      const cw = Math.max(1, Math.round(tw * k)), ch = Math.max(1, Math.round(th * k));
+      previewCanvas.width = Math.round(cw * dpr); previewCanvas.height = Math.round(ch * dpr);
+      previewCanvas.style.width = `${cw}px`; previewCanvas.style.height = `${ch}px`;
+      const g = previewCanvas.getContext('2d')!, o = orient(it.bmp, it.turn, it.flip, 900);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, previewCanvas.width, previewCanvas.height); g.imageSmoothingQuality = 'high';
+      if (mode === 'exact') { const b = fitBox(o.width, o.height, previewCanvas.width, previewCanvas.height, fit); g.drawImage(o, b.sx, b.sy, b.sWidth, b.sHeight, b.dx, b.dy, b.dWidth, b.dHeight); }
+      else g.drawImage(o, 0, 0, previewCanvas.width, previewCanvas.height);
+      previewLabel.textContent = `${tw} × ${th} px${dims.size() === null && mode === 'exact' ? ' (check the size)' : ''}`;
+    };
+    const draw = () => {
+      if (sel >= items.length) sel = Math.max(0, items.length - 1);
+      list.replaceChildren(...items.map((it, i) => h('li', { class: 'pcard' },
+        h('div', { class: 'pc-sheet', 'data-selected': String(i === sel) },
+          h('button', { type: 'button', class: 'rs-pick', 'aria-label': `Preview ${it.file.name}`, 'aria-pressed': String(i === sel), onclick: () => { sel = i; draw(); } },
+            h('img', { src: it.url, alt: '', draggable: 'false', style: `transform: rotate(${it.turn}deg) scaleX(${it.flip ? -1 : 1})` })),
+          h('button', { class: 'pc-x', 'aria-label': `Remove ${it.file.name}`, onclick: () => { const [r] = items.splice(i, 1); r.bmp.close(); URL.revokeObjectURL(r.url); draw(); } }, icon('close', 16))),
+        h('span', { class: 'rs-cap' }, h('b', {}, it.file.name), h('small', {}, `${it.w}×${it.h} · ${formatBytes(it.file.size)}`)))));
+      go.disabled = items.length === 0;
+      paintPreview();
+    };
+    picker.addEventListener('change', async () => {
+      for (const file of Array.from(picker.files ?? [])) {
+        try { const b = await decode(file); items.push({ file, w: b.width, h: b.height, bmp: b, url: URL.createObjectURL(file), turn: 0, flip: false }); sel = items.length - 1; }
+        catch { toast(`Skipped ${file.name}: not an image.`); }
+      }
+      picker.value = ''; draw();
+    });
+    const rotate = (by: 90 | -90) => { const it = items[sel]; if (it) { it.turn = turned(it.turn, by); draw(); } };
+    const mirror = () => { const it = items[sel]; if (it) { it.flip = !it.flip; draw(); } };
+    const tool = (label: string, ic: Parameters<typeof icon>[0], run: () => void, flipIcon = false) =>
+      h('button', { type: 'button', class: `rs-tool${flipIcon ? ' flip' : ''}`, 'aria-label': label, title: label, onclick: run }, icon(ic, 22), h('span', {}, label));
+    const previewBox = h('div', { class: 'rs-preview', hidden: true },
+      h('div', { class: 'rs-stage' }, previewCanvas), previewLabel,
+      h('div', { class: 'rs-tools' }, tool('Rotate left', 'rotate', () => rotate(-90), true), tool('Rotate right', 'rotate', () => rotate(90)), tool('Mirror', 'flip', mirror)));
+
     const kb = (el: HTMLInputElement): number | null => { const v = Number(el.value); return el.value && v > 0 ? Math.floor(v * KB) : null; };
     const exactSize = (): [number, number] | null => dims.size();
 
@@ -69,13 +101,8 @@ export function openResize(): void {
       try {
         const type = format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
         // Turn and flip first, so everything after works on the picture the way the person wants it.
-        const srcW = turn % 180 ? bmp.height : bmp.width, srcH = turn % 180 ? bmp.width : bmp.height;
-        let source: CanvasImageSource = bmp;
-        if (turn || flip) {
-          const t = document.createElement('canvas'); t.width = srcW; t.height = srcH;
-          const tg = t.getContext('2d')!; tg.translate(srcW / 2, srcH / 2); tg.rotate((turn * Math.PI) / 180); if (flip) tg.scale(-1, 1);
-          tg.drawImage(bmp, -bmp.width / 2, -bmp.height / 2); source = t;
-        }
+        const srcW = it.turn % 180 ? bmp.height : bmp.width, srcH = it.turn % 180 ? bmp.width : bmp.height;
+        const source: CanvasImageSource = it.turn || it.flip ? orient(bmp, it.turn, it.flip) : bmp;
         let [w, hh] = exact ?? fitWithin(srcW, srcH, side);
         const render = (cw: number, ch: number) => {
           const c = document.createElement('canvas'); c.width = cw; c.height = ch;
@@ -152,30 +179,27 @@ export function openResize(): void {
       download(zipStore(files), `${safeFileName('Resized images')}.zip`, 'application/zip');
     });
 
-    const sideBox = h('div', { class: 'field-group', hidden: true }, h('div', { class: 'field' }, h('span', {}, 'Size (longest side)'), chips(SIZES.map((s) => ({ id: s.id, label: s.label })), sizeId, (id) => { sizeId = id; customField.hidden = id !== 'custom'; })), customField);
+    const sideBox = h('div', { class: 'field-group', hidden: true }, h('div', { class: 'field' }, h('span', {}, 'Size (longest side)'), chips(SIZES.map((s) => ({ id: s.id, label: s.label })), sizeId, (id) => { sizeId = id; customField.hidden = id !== 'custom'; paintPreview(); })), customField);
     const presetChips = chips(FORM_PRESETS.map((p) => ({ id: p.id, label: p.label })), FORM_PRESETS[0].id, (id) => {
       const p = FORM_PRESETS.find((x) => x.id === id)!;
-      dims.apply(p); cap.set(p.max); minKb.value = p.min;
+      dims.apply(p); cap.set(p.max); minKb.value = p.min; paintPreview();
     });
-    const fitChips = chips([{ id: 'crop' as const, label: 'Crop to fill' }, { id: 'fit' as const, label: 'Fit on white' }], fit, (id) => { fit = id; });
+    const fitChips = chips([{ id: 'crop' as const, label: 'Crop to fill' }, { id: 'fit' as const, label: 'Fit on white' }], fit, (id) => { fit = id; paintPreview(); });
     const exactBox = h('div', { class: 'field-group' },
       h('div', { class: 'field' }, h('span', {}, 'Pick the size your form asks for'), presetChips),
       h('div', { class: 'field' }, h('span', {}, 'Or type your own'), dims.el),
       h('div', { class: 'field' }, h('span', {}, 'If the photo has a different shape'), fitChips));
-    const modeChips = chips([{ id: 'exact' as const, label: 'Form size' }, { id: 'side' as const, label: 'Just make it smaller' }], mode, (id) => { mode = id; sideBox.hidden = id !== 'side'; exactBox.hidden = id !== 'exact'; });
+    const modeChips = chips([{ id: 'exact' as const, label: 'Form size' }, { id: 'side' as const, label: 'Just make it smaller' }], mode, (id) => { mode = id; sideBox.hidden = id !== 'side'; exactBox.hidden = id !== 'exact'; paintPreview(); });
     const formatChips = chips([{ id: 'jpeg' as const, label: 'JPG (smaller)' }, { id: 'png' as const, label: 'PNG' }, { id: 'webp' as const, label: 'WebP' }], format, (id) => { format = id; });
-    const rotateChips = chips([{ id: 't0', label: 'None' }, { id: 't90', label: 'Right 90°' }, { id: 't270', label: 'Left 90°' }, { id: 't180', label: 'Upside down' }], 't0', (id) => { turn = ({ t0: 0, t90: 90, t180: 180, t270: 270 } as const)[id as 't0']; });
-    const flipChips = chips([{ id: 'no', label: 'No' }, { id: 'yes', label: 'Mirror left-right' }], 'no', (id) => { flip = id === 'yes'; });
     sideBox.hidden = mode !== 'side'; exactBox.hidden = mode !== 'exact';
     return toolPage('Resize photo', close, picker,
       fileCard('image', 'Photos', 'Choose photos', () => picker.click(), 'Add'),
-      list, modeChips, sideBox, exactBox,
+      list, previewBox, modeChips, sideBox, exactBox,
       cap.el,
       h('div', { class: 'field' }, h('span', {}, 'Save as'), formatChips),
-      h('details', { class: 'more' }, h('summary', {}, 'More: rotate, mirror, smallest file'),
-        h('div', { class: 'field-group' }, h('div', { class: 'field' }, h('span', {}, 'Rotate the photo'), rotateChips), h('div', { class: 'field' }, h('span', {}, 'Mirror'), flipChips),
-          h('label', { class: 'field' }, 'Smallest file (KB), for forms that need a minimum', minKb))),
+      h('details', { class: 'more' }, h('summary', {}, 'More: smallest file'),
+        h('div', { class: 'field-group' }, h('label', { class: 'field' }, 'Smallest file (KB), for forms that need a minimum', minKb))),
       status, resultList,
       h('div', { class: 'row end' }, zipBtn, go));
-  }, 'Resize photo').classList.add('full');
+  }, 'Resize photo', () => { items.forEach((i) => { i.bmp.close(); URL.revokeObjectURL(i.url); }); }).classList.add('full');
 }

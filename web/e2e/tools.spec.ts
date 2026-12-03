@@ -62,10 +62,13 @@ test('Split PDF keeps the chosen pages, rejects pages that do not exist, and can
   const dlg = page.getByRole('dialog', { name: 'Split PDF' });
   await dlg.locator('input[type=file]').setInputFiles({ name: 'four.pdf', mimeType: 'application/pdf', buffer });
   await expect(dlg).toContainText('4 pages');
+  await expect(dlg.getByRole('button', { name: 'Save' })).toBeDisabled(); // nothing chosen yet
   await dlg.getByLabel('Pages to keep').fill('9');
-  await dlg.getByRole('button', { name: 'Save' }).click();
   await expect(dlg.getByRole('status')).toContainText('outside it');
-  await dlg.getByLabel('Pages to keep').fill('2-3');
+  await expect(dlg.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dlg.getByRole('button', { name: 'Page 2', exact: true }).click(); // pick pages by tapping them
+  await dlg.getByRole('button', { name: 'Page 3', exact: true }).click();
+  await expect(dlg.getByLabel('Pages to keep')).toHaveValue('2-3');
   const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
   const out = await PDFDocument.load(await readDownload(dl));
   expect(out.getPageCount()).toBe(2);
@@ -82,7 +85,7 @@ test('Resize photo: a form preset gives the exact size, millimetres use the DPI,
   await expect(dlg.getByRole('radio', { name: 'Form size' })).toHaveAttribute('aria-checked', 'true'); // the form sizes come first
   await dlg.getByRole('radio', { name: /Passport 35×45 mm/ }).click();
   await expect(dlg.getByLabel('DPI (dots per inch)')).toBeVisible();
-  await dlg.getByText('More: rotate, mirror, smallest file').click();
+  await dlg.getByText('More: smallest file').click();
   await dlg.getByLabel(/^Smallest file/).fill('20');
   await dlg.getByRole('radio', { name: 'Custom' }).click();
   await dlg.getByLabel('Largest file in KB').fill('60');

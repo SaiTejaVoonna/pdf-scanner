@@ -19,6 +19,16 @@ export function parseRanges(text: string, count: number): { pages: number[] } | 
   return { pages: out };
 }
 
+/** Zero-based page indexes as the text a person would write: [0,1,2,4] -> "1-3, 5". */
+export function formatRanges(pages: number[]): string {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b), out: string[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i; while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    out.push(j > i ? `${sorted[i] + 1}-${sorted[j] + 1}` : String(sorted[i] + 1)); i = j + 1;
+  }
+  return out.join(', ');
+}
+
 /** A new PDF made of the given pages (zero-based) of `input`, copied without re-rendering. */
 export async function extractPages(input: Uint8Array, pages: number[]): Promise<Uint8Array> {
   const src = await PDFDocument.load(input, { updateMetadata: false });

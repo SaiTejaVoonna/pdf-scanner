@@ -251,7 +251,7 @@ test('resizes images to a size and a file-size limit, and downloads a valid ZIP'
   await openTool(page, 'Resize photo');
   const dlg = page.getByRole('dialog', { name: 'Resize photo' });
   await dlg.locator('input[type=file]').setInputFiles([png('photo.png', 1600, 2000), png('photo.png', 800, 1000)]);
-  await expect(dlg.locator('.list li')).toHaveCount(2);
+  await expect(dlg.getByRole('list', { name: 'Your photos' }).locator('li')).toHaveCount(2);
   await dlg.getByRole('radio', { name: 'Just make it smaller' }).click();
   await dlg.getByRole('radio', { name: 'Small 800' }).click();
   await dlg.getByRole('radio', { name: 'Custom' }).last().click(); // the file-size one (the first is the pixel size)

@@ -86,6 +86,31 @@ export function openExport(): void {
     customUnit.addEventListener('change', applyLimit);
     const limitChips = chips([{ id: 'none', label: 'No limit' }, ...SIZE_LIMITS.map((l) => ({ id: l.id, label: limitLabel(l.bytes) })), { id: 'custom', label: 'Custom' }], limitId, (id) => { limitId = id; applyLimit(); if (id === 'custom') customValue.focus(); });
 
+    // A live preview of the page that carries the marks (page number, watermark, stamp, signature), redrawn after every change.
+    const previewCanvas = h('canvas', { class: 'xp-canvas', role: 'img', 'aria-label': 'Preview of a page with your marks' }) as HTMLCanvasElement;
+    const previewBox = h('div', { class: 'xp', hidden: true }, previewCanvas, h('div', { class: 'hint' }, 'Preview'));
+    let previewTimer = 0, previewSeq = 0;
+    const paintPreview = async () => {
+      const n = state.pages.length, active = (signature && signScope !== 'none') || !isPlain(marks);
+      previewBox.hidden = !active || n === 0;
+      if (previewBox.hidden) return;
+      const carrier = signature && signScope !== 'none' ? signedPages(signScope, n) : marks.stamp.trim() ? signedPages(marks.stampScope, n) : null;
+      const idx = carrier && carrier.size ? [...carrier][0] : 0, seq = ++previewSeq;
+      try {
+        const c = await renderPage(state.pages[idx], 560);
+        if (closed || seq !== previewSeq) { c.width = c.height = 0; return; }
+        if (!isPlain(marks)) drawMarks(c, idx, n, { ...marks, place: signPlace, size: signSize });
+        if (signature && signImg?.complete && signImg.naturalWidth && signedPages(signScope, n).has(idx)) { const b = signBox(signPlace, signSize, c.width, c.height, signImg.naturalWidth / signImg.naturalHeight); c.getContext('2d')!.drawImage(signImg, b.x, b.y, b.w, b.h); }
+        previewCanvas.width = c.width; previewCanvas.height = c.height;
+        previewCanvas.getContext('2d')!.drawImage(c, 0, 0); c.width = c.height = 0;
+        (previewBox.lastElementChild as HTMLElement).textContent = `Preview · page ${idx + 1} of ${n}`;
+      } catch { previewBox.hidden = true; }
+    };
+    const schedulePreview = () => { clearTimeout(previewTimer); previewTimer = window.setTimeout(() => void paintPreview(), 120); };
+    form.addEventListener('click', schedulePreview); form.addEventListener('input', schedulePreview); form.addEventListener('change', schedulePreview);
+    // The pictures a pad draws are decoded asynchronously: redraw once the signature is ready.
+    const afterSignature = () => { if (signImg) signImg.addEventListener('load', schedulePreview, { once: true }); schedulePreview(); };
+
     // Signature: draw it once, then put it on the last page, the first, or every page.
     const sigPreview = h('img', { class: 'sig-preview', alt: 'Your saved signature', hidden: true }) as HTMLImageElement;
     const sigOptions = h('div', { class: 'stack', hidden: true });
@@ -94,7 +119,7 @@ export function openExport(): void {
       sigPreview.hidden = !signature; if (signature) sigPreview.src = signature;
       sigDraw.textContent = signature ? 'Draw again' : 'Draw signature';
       sigOptions.hidden = !signature; updatePlace();
-      if (signature) { signImg = new Image(); signImg.src = signature; } else { signImg = null; signScope = 'none'; }
+      if (signature) { signImg = new Image(); signImg.src = signature; afterSignature(); } else { signImg = null; signScope = 'none'; schedulePreview(); }
     };
     sigDraw.addEventListener('click', () => openSignaturePad((png) => { saveSignature(png); signature = png; if (png && signScope === 'none') { signScope = 'last'; scopeChips.replaceWith((scopeChips = makeScope())); } showSignature(); if (png) sigOptions.scrollIntoView({ block: 'nearest' }); }));
     const makeScope = () => chips<SignScope>([{ id: 'none', label: 'None' }, { id: 'last', label: 'Last page' }, { id: 'first', label: 'First page' }, { id: 'all', label: 'Every page' }], signScope, (id) => { signScope = id; });
@@ -210,7 +235,7 @@ export function openExport(): void {
       h('h2', {}, 'Make PDF', h('small', {}, `${n} page${n === 1 ? '' : 's'}`)),
       h('div', { class: 'sheet-body' },
         saved,
-        (form.append(strip,
+        (form.append(strip, previewBox,
           h('label', { class: 'field' }, 'File name', input),
           h('h3', { class: 'lab', style: 'padding:12px 0 6px;margin:0' }, 'Image quality'), qualityRow,
           h('h3', { class: 'lab', style: 'padding:14px 0 6px;margin:0' }, 'Size limit'), limitChips, customRow, sizeHint,

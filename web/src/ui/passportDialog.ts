@@ -4,6 +4,8 @@ import { searchQuality } from '../core/sizing';
 import { fileCard, toolPage } from './toolPage';
 import { capPicker, dimPicker, PHOTO_PRESETS } from './dims';
 import { chips, download, formatBytes, h, openDialog, toast } from '../dom';
+import { icon } from './icons';
+import { orient, turned, type Turn } from './photoOps';
 import { canvasToBlob, decode } from '../imaging';
 
 type Output = 'one' | SheetKind;
@@ -11,6 +13,8 @@ type Output = 'one' | SheetKind;
 /** Cuts a passport or ID photo to the exact size a form wants (a preset, or your own width and height): drag and zoom to frame the face, then save one photo or a print sheet. */
 export function openPassport(): void {
   let bmp: ImageBitmap | null = null;
+  let src: CanvasImageSource & { width: number; height: number } | null = null; // the photo as turned
+  let turn: Turn = 0;
   let output: Output = 'one';
   let zoom = 1, cx = 0.5, cy = 0.42;
   let previewUrl: string | null = null;
@@ -34,9 +38,9 @@ export function openPassport(): void {
       view.width = cw; view.height = ch; view.style.width = '240px'; view.style.aspectRatio = `${px()[0]} / ${px()[1]}`;
       const g = view.getContext('2d')!;
       g.fillStyle = '#ddd'; g.fillRect(0, 0, cw, ch);
-      if (!bmp) return;
-      const r = cropRect(bmp.width, bmp.height, aspect(), zoom, cx, cy);
-      g.drawImage(bmp, r.sx, r.sy, r.sw, r.sh, 0, 0, cw, ch);
+      if (!bmp || !src) return;
+      const r = cropRect(src.width, src.height, aspect(), zoom, cx, cy);
+      g.drawImage(src, r.sx, r.sy, r.sw, r.sh, 0, 0, cw, ch);
       // A guide for the head (not saved): about 70 to 80% of the height, centred.
       g.strokeStyle = 'rgba(255,255,255,.9)'; g.setLineDash([6 * dpr, 5 * dpr]); g.lineWidth = 1.5 * dpr;
       g.beginPath(); g.ellipse(cw / 2, ch * 0.45, cw * 0.27, ch * 0.34, 0, 0, Math.PI * 2); g.stroke();
@@ -44,9 +48,9 @@ export function openPassport(): void {
     let drag: { x: number; y: number } | null = null;
     view.addEventListener('pointerdown', (e) => { if (!bmp) return; view.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY }; });
     view.addEventListener('pointermove', (e) => {
-      if (!drag || !bmp) return;
-      const r = cropRect(bmp.width, bmp.height, aspect(), zoom, cx, cy), box = view.getBoundingClientRect();
-      cx -= ((e.clientX - drag.x) * (r.sw / box.width)) / bmp.width; cy -= ((e.clientY - drag.y) * (r.sh / box.height)) / bmp.height;
+      if (!drag || !bmp || !src) return;
+      const r = cropRect(src.width, src.height, aspect(), zoom, cx, cy), box = view.getBoundingClientRect();
+      cx -= ((e.clientX - drag.x) * (r.sw / box.width)) / src.width; cy -= ((e.clientY - drag.y) * (r.sh / box.height)) / src.height;
       cx = Math.min(1, Math.max(0, cx)); cy = Math.min(1, Math.max(0, cy)); drag = { x: e.clientX, y: e.clientY }; draw();
     });
     const stop = () => { drag = null; };
@@ -57,14 +61,17 @@ export function openPassport(): void {
       const f = picker.files?.[0]; picker.value = '';
       if (!f) return;
       try { bmp?.close(); bmp = await decode(f); } catch { toast(`${f.name}: not a readable photo.`); return; }
-      info.textContent = `${f.name} · ${bmp.width}×${bmp.height}`; zoom = 1; cx = 0.5; cy = 0.42; zoomIn.value = '1'; zoomField.hidden = false; go.disabled = false; status.textContent = ''; draw();
+      src = bmp; turn = 0; info.textContent = `${f.name} · ${bmp.width}×${bmp.height}`; rotRow.hidden = false; zoom = 1; cx = 0.5; cy = 0.42; zoomIn.value = '1'; zoomField.hidden = false; go.disabled = false; status.textContent = ''; draw();
     });
 
+    const rotate = (by: 90 | -90) => { if (!bmp) return; turn = turned(turn, by); src = turn ? orient(bmp, turn, false) : bmp; cx = 0.5; cy = 0.42; draw(); };
+    const rbtn = (label: string, run: () => void, flip = false) => h('button', { type: 'button', class: `rs-tool${flip ? ' flip' : ''}`, 'aria-label': label, onclick: run }, icon('rotate', 22), h('span', {}, label));
+    const rotRow = h('div', { class: 'rs-tools', hidden: true }, rbtn('Rotate left', () => rotate(-90), true), rbtn('Rotate right', () => rotate(90)));
     const photo = (): HTMLCanvasElement => {
       const [w, hh] = px(), c = document.createElement('canvas'); c.width = w; c.height = hh;
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, hh); g.imageSmoothingQuality = 'high';
-      const r = cropRect(bmp!.width, bmp!.height, aspect(), zoom, cx, cy);
-      g.drawImage(bmp!, r.sx, r.sy, r.sw, r.sh, 0, 0, w, hh);
+      const r = cropRect(src!.width, src!.height, aspect(), zoom, cx, cy);
+      g.drawImage(src!, r.sx, r.sy, r.sw, r.sh, 0, 0, w, hh);
       return c;
     };
     go.addEventListener('click', async () => {
@@ -112,7 +119,7 @@ export function openPassport(): void {
     syncOutputs(); draw();
     return toolPage('Passport photo', close, picker,
       fileCard('image', 'Photo', info, () => picker.click(), 'Choose'),
-      h('div', { class: 'pp-wrap' }, view), h('p', { class: 'hint' }, 'Drag to put the face in the oval. The oval is not saved.'), zoomField,
+      h('div', { class: 'pp-wrap' }, view), rotRow, h('p', { class: 'hint' }, 'Drag to put the face in the oval. The oval is not saved.'), zoomField,
       h('div', { class: 'field' }, h('span', {}, 'Pick the size your form asks for'), presetChips),
       h('div', { class: 'field' }, h('span', {}, 'Or type your own'), dims.el),
       cap.el, outField,

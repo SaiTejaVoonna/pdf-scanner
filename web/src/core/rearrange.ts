@@ -33,22 +33,24 @@ export const ORDER_PRESETS = {
 
 export type Turn = 0 | 90 | 180 | 270;
 
+export interface PlanItem { /** Zero-based page of the original, or `BLANK`. */ src: number; /** Clockwise turn added to the page. */ turn: Turn }
+
 /**
- * A new PDF with the given pages (zero-based, repeats allowed, `BLANK` for an empty page) in the given order, each turned clockwise by
- * `turn` on top of any turn it already has, and with `trimMm` cut off every edge. Pages are copied, not re-rendered, so text and
- * quality are untouched. An empty page is as big as the page before it (A4 at the start).
+ * A new PDF made from `plan`: each item is a page of `input` (repeats allowed) or an empty page, turned clockwise by its own `turn`
+ * on top of any turn it already has, with `trimMm` cut off every edge. Pages are copied, not re-rendered, so text and quality are
+ * untouched. An empty page is as big as the page before it (A4 at the start).
  */
-export async function rearrangePdf(input: Uint8Array, order: number[], turn: Turn = 0, trimMm = 0): Promise<Uint8Array> {
-  if (order.length === 0 || order.every((p) => p === BLANK)) throw new Error('No pages chosen');
+export async function applyPlan(input: Uint8Array, plan: PlanItem[], trimMm = 0): Promise<Uint8Array> {
+  if (plan.length === 0 || plan.every((p) => p.src === BLANK)) throw new Error('No pages chosen');
   const src = await PDFDocument.load(input, { updateMetadata: false });
   const out = await PDFDocument.create();
-  const real = await out.copyPages(src, order.filter((p) => p !== BLANK));
+  const real = await out.copyPages(src, plan.filter((p) => p.src !== BLANK).map((p) => p.src));
   let k = 0, size: [number, number] = [595.28, 841.89];
   const cut = (trimMm * 72) / 25.4;
-  for (const p of order) {
-    if (p === BLANK) { out.addPage(size); continue; }
+  for (const item of plan) {
+    if (item.src === BLANK) { out.addPage(size); continue; }
     const page = real[k++];
-    if (turn) page.setRotation(degrees((((page.getRotation().angle + turn) % 360) + 360) % 360));
+    if (item.turn) page.setRotation(degrees((((page.getRotation().angle + item.turn) % 360) + 360) % 360));
     if (cut > 0) {
       const b = page.getCropBox();
       if (b.width > cut * 4 && b.height > cut * 4) page.setCropBox(b.x + cut, b.y + cut, b.width - 2 * cut, b.height - 2 * cut);
@@ -58,3 +60,7 @@ export async function rearrangePdf(input: Uint8Array, order: number[], turn: Tur
   }
   return out.save();
 }
+
+/** The same turn for every page of `order` (zero-based pages, `BLANK` for an empty page). */
+export const rearrangePdf = (input: Uint8Array, order: number[], turn: Turn = 0, trimMm = 0): Promise<Uint8Array> =>
+  applyPlan(input, order.map((src) => ({ src, turn })), trimMm);

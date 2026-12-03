@@ -90,7 +90,7 @@ same photos. Not measured yet. Move the engine to Rust only if it is clearly fas
   2/4/6 per page layouts (all in Make PDF > More options), Passport photo, PDF to photos, Fill form, PDF details, WebP and turn/mirror
   in Resize photo. Still not built: password add/remove (pdf-lib cannot encrypt or decrypt; needs another library, and the owner's rule
   is pdf-lib only until said otherwise), signing or marking up an imported PDF (needs a PDF renderer to show the page), OCR, and a
-  thumbnail view for Rearrange pages, Fill form and PDF to photos (the app cannot draw an imported PDF). The signature and stamp
+  real page pictures for text PDFs in Rearrange, Split and PDF to photos (the app shows the stored scan picture of each page; a text page shows as an empty sheet, because only a PDF renderer could draw it), a preview of the 2/4/6-per-page and ID card sheet layouts in Make PDF (its preview shows one page with its marks). The signature and stamp
   position is not previewed before the PDF is made. Passport photo has no background removal. The new tools are on the work branch
   only until the owner says "push" (check `git log origin/claude/amazing-babbage-qr2tmb..HEAD`).
 - Android: **`webapp/` packs the web app as an Android app** (16 Nov 2026): a WebView that serves `web/dist` from the APK under

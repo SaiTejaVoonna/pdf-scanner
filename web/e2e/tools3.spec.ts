@@ -60,7 +60,7 @@ test('PDF to photos saves the stored picture of each page, and says when there i
   await dlg.locator('input[type=file]').setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
   await expect(dlg.getByRole('status')).toContainText('2 photos found');
   await expect(dlg.getByRole('status')).toContainText('no photo');
-  const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save all in a ZIP' }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save 2 photos in a ZIP' }).click()]);
   expect(dl.suggestedFilename()).toBe('scan-photos.zip');
   const text = await PDFDocument.create(); text.addPage();
   await dlg.locator('input[type=file]').setInputFiles({ name: 'text.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await text.save()) });
@@ -119,25 +119,29 @@ test('Make PDF can number pages, add a watermark and a stamp, and put four pictu
   expect((await PDFDocument.load(await make(dlg))).getPageCount()).toBe(2);
 });
 
-test('Rearrange pages adds a blank page; Resize photo can turn a photo and save it as WebP', async ({ page }) => {
-  const doc = await PDFDocument.create(); doc.addPage([200, 300]); doc.addPage([200, 300]);
-  let dlg = await openTool(page, 'Rearrange pages');
-  await dlg.locator('input[type=file]').setInputFiles({ name: 'two.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
-  await dlg.getByRole('button', { name: 'Add blank page' }).click();
-  await dlg.getByRole('radio', { name: '10 mm' }).click();
-  const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
-  expect((await PDFDocument.load(await bytesOf(dl))).getPageCount()).toBe(3);
-  await dlg.getByRole('button', { name: 'Close' }).click();
-
-  dlg = await openTool(page, 'Resize photo');
+test('Resize photo: rotate on the preview and save as WebP', async ({ page }) => {
+  const dlg = await openTool(page, 'Resize photo');
   await dlg.locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: pagePng(600, 800) });
+  await expect(dlg.getByRole('img', { name: 'Preview of the resized photo' })).toBeVisible();
+  await expect(dlg.getByText('413 × 531 px')).toBeVisible();
   await dlg.getByRole('radio', { name: 'Just make it smaller' }).click();
+  await expect(dlg.getByText('600 × 800 px')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Rotate right' }).click();
+  await expect(dlg.getByText('800 × 600 px')).toBeVisible(); // the preview shows the turned photo
   await dlg.getByRole('radio', { name: 'Original' }).click();
   await dlg.getByRole('radio', { name: 'WebP' }).click();
-  await dlg.getByText('More: rotate, mirror, smallest file').click();
-  await dlg.getByRole('radio', { name: 'Right 90°' }).click();
   await dlg.getByRole('button', { name: 'Resize', exact: true }).click();
   await expect(dlg.getByRole('list', { name: 'Resized images' }).locator('li').first()).toContainText('800×600');
   await expect(dlg.getByAltText('Preview of p-resized.webp')).toBeVisible();
   await expect(dlg.getByRole('button', { name: /Download p-resized\.webp/ })).toBeVisible();
+});
+
+test('Combine PDFs shows the first page of each file', async ({ page }) => {
+  const a = await PDFDocument.create(); a.addPage([200, 300]);
+  const b = await PDFDocument.create(); b.addPage([200, 300]); b.addPage([200, 300]);
+  const dlg = await openTool(page, 'Combine PDFs');
+  await dlg.locator('input[type=file]').setInputFiles([{ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await a.save()) }, { name: 'b.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await b.save()) }]);
+  await expect(dlg.locator('.cb-thumb')).toHaveCount(2);
+  const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: /Combine/ }).click()]);
+  expect((await PDFDocument.load(await bytesOf(dl))).getPageCount()).toBe(3);
 });
