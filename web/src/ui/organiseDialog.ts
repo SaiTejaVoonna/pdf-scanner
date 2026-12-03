@@ -4,7 +4,7 @@ import { fileCard, toolPage } from './toolPage';
 import { chips, download, formatBytes, h, openDialog, toast } from '../dom';
 
 const TURNS: { id: string; label: string; deg: Turn }[] = [
-  { id: 't0', label: 'No turn', deg: 0 }, { id: 't90', label: '90° right', deg: 90 }, { id: 't180', label: 'Upside down', deg: 180 }, { id: 't270', label: '90° left', deg: 270 },
+  { id: 't0', label: 'None', deg: 0 }, { id: 't90', label: 'Right 90°', deg: 90 }, { id: 't270', label: 'Left 90°', deg: 270 }, { id: 't180', label: 'Upside down', deg: 180 },
 ];
 
 /** Puts the pages of a PDF in a new order, drops some, repeats some, and turns them. Pages are copied, not re-rendered. */
@@ -49,7 +49,7 @@ export function openOrganise(): void {
       fileCard('pdf', 'PDF', info, () => picker.click(), 'Change'),
       orderField, quick,
       h('p', { class: 'hint' }, 'Type pages in the order you want. Skip one to remove it, repeat one to copy it. 5-1 counts down; blank adds an empty page.'),
-      h('div', { class: 'field' }, h('span', {}, 'Turn every page'), turnChips),
+      h('div', { class: 'field' }, h('span', {}, 'Rotate every page'), turnChips),
       h('div', { class: 'field' }, h('span', {}, 'Trim every edge by'), trimChips),
       status, h('div', { class: 'row end' }, go));
   }, 'Rearrange pages').classList.add('full');

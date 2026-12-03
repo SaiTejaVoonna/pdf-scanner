@@ -33,9 +33,9 @@ export async function searchQuality(encode: (quality: number) => Promise<number>
   return best;
 }
 
-export type Unit = 'px' | 'mm';
+export type Unit = 'px' | 'mm' | 'cm' | 'in';
 /** A length in pixels: millimetres are converted at `dpi` dots per inch (25.4 mm = 1 inch). */
-export const toPixels = (value: number, unit: Unit, dpi: number): number => Math.max(1, Math.round(unit === 'mm' ? (value / 25.4) * dpi : value));
+export const toPixels = (value: number, unit: Unit, dpi: number): number => Math.max(1, Math.round(unit === 'mm' ? (value / 25.4) * dpi : unit === 'cm' ? (value / 2.54) * dpi : unit === 'in' ? value * dpi : value));
 
 /**
  * Where to draw a `sw` x `sh` picture on a `dw` x `dh` canvas. 'crop' fills the whole canvas and trims the overflow (centred);

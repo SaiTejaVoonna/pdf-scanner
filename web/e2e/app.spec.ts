@@ -252,8 +252,10 @@ test('resizes images to a size and a file-size limit, and downloads a valid ZIP'
   const dlg = page.getByRole('dialog', { name: 'Resize photo' });
   await dlg.locator('input[type=file]').setInputFiles([png('photo.png', 1600, 2000), png('photo.png', 800, 1000)]);
   await expect(dlg.locator('.list li')).toHaveCount(2);
+  await dlg.getByRole('radio', { name: 'Just make it smaller' }).click();
   await dlg.getByRole('radio', { name: 'Small 800' }).click();
-  await dlg.getByLabel('Largest file (KB)').fill('30');
+  await dlg.getByRole('radio', { name: 'Custom' }).click();
+  await dlg.getByLabel('Largest file in KB').fill('30');
   await dlg.getByRole('button', { name: 'Resize', exact: true }).click();
   const rows = dlg.getByRole('list', { name: 'Resized images' }).locator('li');
   await expect(rows).toHaveCount(2);
@@ -264,7 +266,7 @@ test('resizes images to a size and a file-size limit, and downloads a valid ZIP'
   const file = await (await dl).createReadStream();
   const chunks: Buffer[] = []; for await (const c of file) chunks.push(c as Buffer);
   const jpg = Buffer.concat(chunks);
-  expect(jpg.length).toBeLessThanOrEqual(30 * 1024);
+  expect(jpg.length).toBeLessThanOrEqual(30_000); // KB is 1,000 bytes everywhere
   expect([jpg[0], jpg[1]]).toEqual([0xff, 0xd8]);
   const zipDl = page.waitForEvent('download');
   await dlg.getByRole('button', { name: 'Download all (ZIP)' }).click();

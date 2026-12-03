@@ -338,3 +338,12 @@ dialog .toasts { bottom: 24px; }
 .field.checkrow { flex-direction: row; align-items: center; gap: 10px; font-size: 1rem; color: var(--text); min-height: 44px; }
 .field.checkrow input { width: 22px; height: 22px; flex: none; }
 .field select { min-height: 46px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--gline); background: var(--glass); color: var(--text); font: inherit; }
+
+/* tool pages: the main button stays in view, results have a preview */
+.toolbody .row.end:last-child { position: sticky; bottom: 0; z-index: 3; margin: 12px -4px 0; padding: 12px 4px calc(12px + env(safe-area-inset-bottom)); background: var(--bar); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-top: 1px solid var(--line); }
+.rs-thumb { width: 52px; height: 52px; flex: none; object-fit: contain; border-radius: 8px; background: repeating-conic-gradient(#8883 0% 25%, #0000 0% 50%) 50% / 12px 12px; }
+.rs-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rs-info .sizes { overflow-wrap: anywhere; }
+.result-list { max-height: none; }
+.pp-result { max-width: 110px; max-height: 150px; border-radius: 8px; box-shadow: 0 0 0 1px var(--gline); object-fit: contain; background: #fff; }
+.result-list, .pp-result, .toolbody [role='status'] { scroll-margin-bottom: 140px; }

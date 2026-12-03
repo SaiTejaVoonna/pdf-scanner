@@ -31,14 +31,23 @@ test('Passport photo: exact pixels for one photo, and a print sheet', async ({ p
   await dlg.locator('input[type=file]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: pagePng(900, 1200) });
   await expect(dlg.getByLabel('Zoom')).toBeVisible();
   await dlg.getByLabel('Zoom').fill('1.5');
-  let [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
+  let [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Make photo' }).click()]);
   expect(jpegSize(await bytesOf(dl))).toEqual([413, 531]);
+  await expect(dlg.getByAltText('The saved photo')).toBeVisible();
   await expect(dlg.getByRole('status')).toContainText(/bytes/);
-  await dlg.getByLabel('Largest file in KB').fill('30');
-  [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
-  expect((await bytesOf(dl)).length).toBeLessThanOrEqual(30_000);
+  await dlg.getByRole('radio', { name: '50 KB' }).click();
+  [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Make photo' }).click()]);
+  expect((await bytesOf(dl)).length).toBeLessThanOrEqual(50_000);
+  await dlg.getByRole('radio', { name: '2 × 2' }).or(dlg.getByRole('radio', { name: 'Visa 2×2 in' })).click();
+  await expect(dlg.getByLabel('Width')).toHaveValue('2');
+  await dlg.getByRole('radio', { name: 'Passport 35×45 mm' }).click();
+  await dlg.getByRole('radio', { name: 'No limit' }).click();
+  // A size in pixels only has no size on paper, so print sheets disappear for it.
+  await dlg.getByRole('radio', { name: 'Photo 200×230 px' }).click();
+  await expect(dlg.getByRole('radio', { name: '4×6 inch sheet' })).toBeHidden();
+  await dlg.getByRole('radio', { name: 'Passport 35×45 mm' }).click();
   await dlg.getByRole('radio', { name: '4×6 inch sheet' }).click();
-  [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
+  [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Make photo' }).click()]);
   expect(jpegSize(await bytesOf(dl))).toEqual([1200, 1800]);
   await expect(dlg.getByRole('status')).toContainText('6 photos');
 });
@@ -122,10 +131,13 @@ test('Rearrange pages adds a blank page; Resize photo can turn a photo and save 
 
   dlg = await openTool(page, 'Resize photo');
   await dlg.locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: pagePng(600, 800) });
+  await dlg.getByRole('radio', { name: 'Just make it smaller' }).click();
   await dlg.getByRole('radio', { name: 'Original' }).click();
   await dlg.getByRole('radio', { name: 'WebP' }).click();
-  await dlg.getByRole('radio', { name: '90° right' }).click();
+  await dlg.getByText('More: rotate, mirror, smallest file').click();
+  await dlg.getByRole('radio', { name: 'Right 90°' }).click();
   await dlg.getByRole('button', { name: 'Resize', exact: true }).click();
   await expect(dlg.getByRole('list', { name: 'Resized images' }).locator('li').first()).toContainText('800×600');
+  await expect(dlg.getByAltText('Preview of p-resized.webp')).toBeVisible();
   await expect(dlg.getByRole('button', { name: /Download p-resized\.webp/ })).toBeVisible();
 });

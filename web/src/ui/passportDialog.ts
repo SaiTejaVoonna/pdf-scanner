@@ -1,33 +1,37 @@
 import { KB, formatExact } from '../core/bytes';
-import { cropRect, mmToPx, PHOTO_SIZES, sheetPositions, SHEETS, type SheetKind } from '../core/passport';
+import { cropRect, mmToPx, sheetPositions, SHEETS, type SheetKind } from '../core/passport';
 import { searchQuality } from '../core/sizing';
 import { fileCard, toolPage } from './toolPage';
+import { capPicker, dimPicker, PHOTO_PRESETS } from './dims';
 import { chips, download, formatBytes, h, openDialog, toast } from '../dom';
 import { canvasToBlob, decode } from '../imaging';
 
 type Output = 'one' | SheetKind;
 
-/** Cuts a passport or ID photo to the exact size a form wants: pick the size, drag and zoom to frame the face, then save one photo or a print sheet. */
+/** Cuts a passport or ID photo to the exact size a form wants (a preset, or your own width and height): drag and zoom to frame the face, then save one photo or a print sheet. */
 export function openPassport(): void {
   let bmp: ImageBitmap | null = null;
-  let sizeId: string = PHOTO_SIZES[0].id, output: Output = 'one';
+  let output: Output = 'one';
   let zoom = 1, cx = 0.5, cy = 0.42;
+  let previewUrl: string | null = null;
   openDialog((close) => {
     const picker = h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
     const info = h('small', {}, 'Choose a photo of the face');
     const view = h('canvas', { class: 'pp-view', role: 'img', 'aria-label': 'Photo frame. Drag to move the photo.' }) as HTMLCanvasElement;
     const zoomIn = h('input', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' }) as HTMLInputElement;
     const zoomField = h('label', { class: 'field', hidden: true }, 'Zoom', zoomIn);
-    const maxKb = h('input', { type: 'number', min: '5', step: '1', placeholder: 'No limit', 'aria-label': 'Largest file in KB' }) as HTMLInputElement;
+    const cap = capPicker('Largest file');
     const status = h('div', { class: 'hint', role: 'status' });
-    const go = h('button', { class: 'btn primary', disabled: true }, 'Save');
-    const size = () => PHOTO_SIZES.find((s) => s.id === sizeId)!;
-    const aspect = () => size().w / size().h;
+    const resultImg = h('img', { class: 'pp-result', alt: 'The saved photo', hidden: true }) as HTMLImageElement;
+    const go = h('button', { class: 'btn primary', disabled: true }, 'Make photo');
+    const dims = dimPicker(PHOTO_PRESETS[0], () => { draw(); syncOutputs(); });
+    const px = (): [number, number] => dims.size() ?? [413, 531];
+    const aspect = () => px()[0] / px()[1];
 
     const draw = () => {
       const dpr = Math.min(3, globalThis.devicePixelRatio || 1);
-      const cw = Math.round(240 * dpr), ch = Math.round(cw / aspect());
-      view.width = cw; view.height = ch; view.style.width = '240px'; view.style.aspectRatio = `${size().w} / ${size().h}`;
+      const cw = Math.round(240 * dpr), ch = Math.max(1, Math.round(cw / aspect()));
+      view.width = cw; view.height = ch; view.style.width = '240px'; view.style.aspectRatio = `${px()[0]} / ${px()[1]}`;
       const g = view.getContext('2d')!;
       g.fillStyle = '#ddd'; g.fillRect(0, 0, cw, ch);
       if (!bmp) return;
@@ -57,7 +61,7 @@ export function openPassport(): void {
     });
 
     const photo = (): HTMLCanvasElement => {
-      const w = mmToPx(size().w), hh = mmToPx(size().h), c = document.createElement('canvas'); c.width = w; c.height = hh;
+      const [w, hh] = px(), c = document.createElement('canvas'); c.width = w; c.height = hh;
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, hh); g.imageSmoothingQuality = 'high';
       const r = cropRect(bmp!.width, bmp!.height, aspect(), zoom, cx, cy);
       g.drawImage(bmp!, r.sx, r.sy, r.sw, r.sh, 0, 0, w, hh);
@@ -65,42 +69,54 @@ export function openPassport(): void {
     };
     go.addEventListener('click', async () => {
       if (!bmp) return;
+      if (!dims.size()) { toast('Enter a width and height (at least 16 px).'); return; }
       go.disabled = true; status.textContent = 'Working…';
       try {
-        const one = photo(), s = size(), tag = `${String(s.w).replace('.', '_')}x${String(s.h).replace('.', '_')}`;
+        const one = photo(), [pw, ph] = px(), tag = `${pw}x${ph}`;
         let blob: Blob, name: string, extra = '';
-        if (output === 'one') {
-          const limit = Number(maxKb.value) > 0 ? Math.floor(Number(maxKb.value) * KB) : null;
+        const mm = dims.mm();
+        if (output === 'one' || !mm) {
+          const limit = cap.kb() === null ? null : Math.floor(cap.kb()! * KB);
           if (limit === null) blob = await canvasToBlob(one, 'image/jpeg', 0.92);
           else {
             const hit = await searchQuality(async (q) => (await canvasToBlob(one, 'image/jpeg', q)).size, limit, 0.1, 0.95, 7);
             blob = await canvasToBlob(one, 'image/jpeg', hit?.quality ?? 0.1);
-            extra = hit ? ` · under ${Number(maxKb.value)} KB` : ' · could not get under the limit';
+            extra = hit ? ` · under ${cap.kb()} KB` : ' · could not get under the limit';
           }
-          name = `photo-${tag}.jpg`;
+          name = `photo-${tag}.jpg`; extra = ` · ${pw}×${ph} px${extra}`;
         } else {
-          const sh = SHEETS[output], pos = sheetPositions(output, s.w, s.h);
+          const sh = SHEETS[output], pos = sheetPositions(output, mm[0], mm[1]);
           if (!pos.length) { status.textContent = 'This photo does not fit on that sheet.'; return; }
           const c = document.createElement('canvas'); c.width = mmToPx(sh.w); c.height = mmToPx(sh.h);
           const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-          for (const p of pos) { g.drawImage(one, mmToPx(p.x), mmToPx(p.y)); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(mmToPx(p.x) + 0.5, mmToPx(p.y) + 0.5, one.width - 1, one.height - 1); }
+          const cw = mmToPx(mm[0]), chh = mmToPx(mm[1]);
+          for (const p of pos) { g.drawImage(one, mmToPx(p.x), mmToPx(p.y), cw, chh); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(mmToPx(p.x) + 0.5, mmToPx(p.y) + 0.5, cw - 1, chh - 1); }
           blob = await canvasToBlob(c, 'image/jpeg', 0.93); name = `photos-${tag}-${output === 'a4' ? 'A4' : '4x6'}.jpg`; extra = ` · ${pos.length} photos on a ${sh.label}`;
         }
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(blob); resultImg.src = previewUrl; resultImg.hidden = false;
         download(blob, name, 'image/jpeg');
-        status.textContent = `${name} · ${formatBytes(blob.size)} (${formatExact(blob.size)})${extra}`;
+        status.textContent = `Saved ${name} · ${formatBytes(blob.size)} (${formatExact(blob.size)})${extra}`;
+        resultImg.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } catch { status.textContent = 'Could not make the photo.'; }
       finally { go.disabled = false; }
     });
 
-    const sizeChips = chips(PHOTO_SIZES.map((s) => ({ id: s.id as string, label: s.label })), sizeId, (id) => { sizeId = id; draw(); });
-    const outChips = chips<Output>([{ id: 'one', label: 'One photo' }, { id: 'p4x6', label: '4×6 inch sheet' }, { id: 'a4', label: 'A4 sheet' }], output, (id) => { output = id; maxField.hidden = id !== 'one'; });
-    const maxField = h('label', { class: 'field' }, 'Largest file (KB)', maxKb);
-    draw();
+    const presetChips = chips(PHOTO_PRESETS.map((p) => ({ id: p.id as string, label: p.label })), PHOTO_PRESETS[0].id, (id) => {
+      const p = PHOTO_PRESETS.find((x) => x.id === id)!; dims.apply(p); cap.set(p.max);
+    });
+    const outChips = chips<Output>([{ id: 'one', label: 'One photo' }, { id: 'p4x6', label: '4×6 inch sheet' }, { id: 'a4', label: 'A4 sheet' }], output, (id) => { output = id; });
+    const outField = h('div', { class: 'field' }, h('span', {}, 'Save as'), outChips);
+    // A size in pixels only has no size on paper, so print sheets are offered only for mm, cm and inch sizes.
+    const syncOutputs = () => { const sheets = dims.mm() !== null; outField.hidden = !sheets; if (!sheets) { output = 'one'; outChips.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-checked', String(i === 0))); } };
+    syncOutputs(); draw();
     return toolPage('Passport photo', close, picker,
       fileCard('image', 'Photo', info, () => picker.click(), 'Choose'),
       h('div', { class: 'pp-wrap' }, view), h('p', { class: 'hint' }, 'Drag to put the face in the oval. The oval is not saved.'), zoomField,
-      h('div', { class: 'field' }, h('span', {}, 'Size (check your form)'), sizeChips),
-      h('div', { class: 'field' }, h('span', {}, 'Save as'), outChips), maxField,
-      status, h('div', { class: 'row end' }, go));
+      h('div', { class: 'field' }, h('span', {}, 'Pick the size your form asks for'), presetChips),
+      h('div', { class: 'field' }, h('span', {}, 'Or type your own'), dims.el),
+      cap.el, outField,
+      status, h('div', { class: 'pp-wrap' }, resultImg),
+      h('div', { class: 'row end' }, go));
   }, 'Passport photo').classList.add('full');
 }

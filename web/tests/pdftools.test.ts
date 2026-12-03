@@ -75,6 +75,7 @@ describe('sizing helpers for form photos', () => {
     expect(toPixels(35, 'mm', 300)).toBe(413);
     expect(toPixels(45, 'mm', 300)).toBe(531);
     expect(toPixels(100, 'px', 300)).toBe(100);
+    expect(toPixels(3.5, 'cm', 300)).toBe(413); expect(toPixels(2, 'in', 300)).toBe(600); expect(toPixels(1, 'in', 72)).toBe(72);
   });
   it('crop fills the canvas and trims the overflow; fit keeps the whole picture centred', () => {
     const c = fitBox(1000, 500, 100, 100, 'crop');

@@ -28,7 +28,7 @@ test('Rearrange pages: a new order with a page dropped and another copied, then 
   await dlg.getByRole('button', { name: 'Reverse' }).click();
   await expect(dlg.getByLabel('New page order')).toHaveValue('4-1');
   await dlg.getByLabel('New page order').fill('3, 1, 1');
-  await dlg.getByRole('radio', { name: '90° right' }).click();
+  await dlg.getByRole('radio', { name: 'Right 90°' }).click();
   const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Save' }).click()]);
   expect(dl.suggestedFilename()).toBe('book-rearranged.pdf');
   const out = await PDFDocument.load(readFileSync((await dl.path())!));

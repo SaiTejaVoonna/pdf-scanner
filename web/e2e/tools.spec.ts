@@ -79,11 +79,13 @@ test('Resize photo: a form preset gives the exact size, millimetres use the DPI,
   await openTool(page, 'Resize photo');
   const dlg = page.getByRole('dialog', { name: 'Resize photo' });
   await dlg.locator('input[type=file]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: pagePng(900, 1200) });
-  await dlg.getByRole('radio', { name: 'Exact size' }).click();
+  await expect(dlg.getByRole('radio', { name: 'Form size' })).toHaveAttribute('aria-checked', 'true'); // the form sizes come first
   await dlg.getByRole('radio', { name: /Passport 35×45 mm/ }).click();
   await expect(dlg.getByLabel('DPI (dots per inch)')).toBeVisible();
-  await dlg.getByLabel('Smallest file (KB)').fill('20');
-  await dlg.getByLabel('Largest file (KB)').fill('60');
+  await dlg.getByText('More: rotate, mirror, smallest file').click();
+  await dlg.getByLabel(/^Smallest file/).fill('20');
+  await dlg.getByRole('radio', { name: 'Custom' }).click();
+  await dlg.getByLabel('Largest file in KB').fill('60');
   await dlg.getByRole('button', { name: 'Resize', exact: true }).click();
   const row = dlg.getByRole('list', { name: 'Resized images' }).locator('li').first();
   await expect(row).toContainText('413×531');
