@@ -86,10 +86,13 @@ same photos. Not measured yet. Move the engine to Rust only if it is clearly fas
 ## Other open items
 - UI: mocks are in `docs/design/next-ui/` (glass style and a "Notebook" direction). The Notebook mock was judged to look bad by the owner;
   nothing is chosen. Design skill: `.claude/skills/frontend-design`.
-- Tools done (3 Dec 2026): Rearrange pages, signature (in Make PDF > More options), ID card sheet layout. Still not built: password
-  remove/add (pdf-lib cannot encrypt or decrypt, so it needs another library: the owner's rule is pdf-lib only until said otherwise),
-  signing a PDF you import (needs a PDF renderer to show the page), passport photo, OCR, and a thumbnail view for Rearrange pages
-  (it takes page numbers because the app cannot draw an imported PDF). Signature position is not previewed before the PDF is made.
+- Tools done (Dec 2026): Rearrange pages (+ blank pages, trim), signature, text stamp, page numbers, watermark, ID card sheet and
+  2/4/6 per page layouts (all in Make PDF > More options), Passport photo, PDF to photos, Fill form, PDF details, WebP and turn/mirror
+  in Resize photo. Still not built: password add/remove (pdf-lib cannot encrypt or decrypt; needs another library, and the owner's rule
+  is pdf-lib only until said otherwise), signing or marking up an imported PDF (needs a PDF renderer to show the page), OCR, and a
+  thumbnail view for Rearrange pages, Fill form and PDF to photos (the app cannot draw an imported PDF). The signature and stamp
+  position is not previewed before the PDF is made. Passport photo has no background removal. The new tools are on the work branch
+  only until the owner says "push" (check `git log origin/claude/amazing-babbage-qr2tmb..HEAD`).
 - Android: **`webapp/` packs the web app as an Android app** (16 Nov 2026): a WebView that serves `web/dist` from the APK under
   `https://appassets.androidplatform.net/`, with no INTERNET permission. `MainActivity.kt` connects the camera permission, the file
   picker, the back button, sharing and saving (Downloads); `assets/shell.js` is the page side of that. Build: `npm run build` in

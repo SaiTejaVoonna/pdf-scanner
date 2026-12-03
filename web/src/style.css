@@ -331,3 +331,10 @@ dialog .toasts { bottom: 24px; }
 .sig-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
 .sig-preview { height: 44px; max-width: 45%; object-fit: contain; background: #fff; border-radius: 8px; padding: 4px 8px; box-shadow: inset 0 0 0 1px var(--gline); }
 .sig-row .btn { flex: 1; }
+
+/* passport photo frame and form fields */
+.pp-wrap { display: flex; justify-content: center; margin: 4px 0 8px; }
+.pp-view { display: block; border-radius: 10px; touch-action: none; cursor: grab; box-shadow: 0 0 0 1px var(--gline), 0 6px 18px rgba(0, 0, 0, .25); max-width: 100%; }
+.field.checkrow { flex-direction: row; align-items: center; gap: 10px; font-size: 1rem; color: var(--text); min-height: 44px; }
+.field.checkrow input { width: 22px; height: 22px; flex: none; }
+.field select { min-height: 46px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--gline); background: var(--glass); color: var(--text); font: inherit; }

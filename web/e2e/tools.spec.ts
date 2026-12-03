@@ -28,9 +28,9 @@ async function scanPdf(page: Page, pages: number): Promise<Buffer> {
   return Buffer.from(await doc.save());
 }
 
-test('the Tools tab lists the five tools, and each one opens', async ({ page }) => {
+test('the Tools tab lists the nine tools, and each one opens', async ({ page }) => {
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  for (const t of ['Compress PDF', 'Resize photo', 'Combine PDFs', 'Split PDF', 'Rearrange pages']) await expect(page.getByRole('button', { name: new RegExp(`^${t}`) })).toBeVisible();
+  for (const t of ['Compress PDF', 'Resize photo', 'Combine PDFs', 'Split PDF', 'Rearrange pages', 'Passport photo', 'PDF to photos', 'Fill form', 'PDF details']) await expect(page.getByRole('button', { name: new RegExp(`^${t}`) })).toBeVisible();
   await page.getByRole('button', { name: /^Split PDF/ }).click();
   await expect(page.getByRole('dialog', { name: 'Split PDF' })).toBeVisible();
 });

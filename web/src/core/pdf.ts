@@ -1,8 +1,10 @@
 import { PDFDocument } from 'pdf-lib';
 
-export type PageSizeName = 'a4' | 'letter' | 'match' | 'idcard';
+export type PageSizeName = 'a4' | 'letter' | 'match' | 'idcard' | 'grid2' | 'grid4' | 'grid6';
+type Sheet = 'idcard' | 'grid2' | 'grid4' | 'grid6'; // layouts that put several pages on one sheet
 export const PAGE_SIZES: { id: PageSizeName; label: string }[] = [
   { id: 'a4', label: 'A4' }, { id: 'letter', label: 'US Letter' }, { id: 'match', label: 'Match image' }, { id: 'idcard', label: 'ID card sheet' },
+  { id: 'grid2', label: '2 per page' }, { id: 'grid4', label: '4 per page' }, { id: 'grid6', label: '6 per page' },
 ];
 export type QualityName = 'high' | 'balanced' | 'small' | 'tiny';
 /** Longest image side in pixels and JPEG quality (0..1), best quality first. */
@@ -34,7 +36,7 @@ const MATCH_DPI = 150;
 export interface Layout { pageW: number; pageH: number; x: number; y: number; w: number; h: number }
 
 /** Page box and image placement: scaled to fit, centred, orientation follows the image. */
-export function layout(size: Exclude<PageSizeName, 'idcard'>, imageW: number, imageH: number): Layout {
+export function layout(size: Exclude<PageSizeName, Sheet>, imageW: number, imageH: number): Layout {
   if (size === 'match') {
     const w = (imageW * 72) / MATCH_DPI, h = (imageH * 72) / MATCH_DPI;
     return { pageW: w, pageH: h, x: 0, y: 0, w, h };
@@ -69,6 +71,23 @@ export function idCardSlots(sizes: { width: number; height: number }[]): { pageW
   });
 }
 
+/** Columns and rows of the "several per page" layouts. */
+export const GRIDS = { grid2: { cols: 1, rows: 2 }, grid4: { cols: 2, rows: 2 }, grid6: { cols: 2, rows: 3 } } as const;
+const GRID_MARGIN_MM = 12, GRID_GAP_MM = 6;
+
+/** Each picture fitted whole into its cell of a cols x rows grid on an A4 sheet; a new sheet after cols x rows pictures. */
+export function gridSlots(sizes: { width: number; height: number }[], cols: number, rows: number): { pageW: number; pageH: number; x: number; y: number; w: number; h: number }[] {
+  const [pageW, pageH] = FIXED.a4;
+  const m = GRID_MARGIN_MM * MM, gap = GRID_GAP_MM * MM;
+  const cw = (pageW - 2 * m - gap * (cols - 1)) / cols, ch = (pageH - 2 * m - gap * (rows - 1)) / rows;
+  return sizes.map((s, i) => {
+    const k = Math.min(cw / s.width, ch / s.height), w = s.width * k, h = s.height * k;
+    const cell = i % (cols * rows), col = cell % cols, row = Math.floor(cell / cols);
+    const x0 = m + col * (cw + gap), top = pageH - m - row * (ch + gap);
+    return { pageW, pageH, x: x0 + (cw - w) / 2, y: top - ch + (ch - h) / 2, w, h };
+  });
+}
+
 /** Builds a multipage PDF, embedding each JPEG as-is (no re-encoding). */
 export async function buildPdf(pages: PageJpeg[], size: PageSizeName, title: string): Promise<Uint8Array> {
   if (pages.length === 0) throw new Error('A PDF needs at least one page');
@@ -76,11 +95,12 @@ export async function buildPdf(pages: PageJpeg[], size: PageSizeName, title: str
   doc.setTitle(title);
   doc.setProducer('PDF Scanner');
   doc.setCreator('PDF Scanner');
-  if (size === 'idcard') {
-    const slots = idCardSlots(pages);
+  if (size === 'idcard' || size === 'grid2' || size === 'grid4' || size === 'grid6') {
+    const per = size === 'idcard' ? 2 : GRIDS[size].cols * GRIDS[size].rows;
+    const slots = size === 'idcard' ? idCardSlots(pages) : gridSlots(pages, GRIDS[size].cols, GRIDS[size].rows);
     let sheet = null as ReturnType<typeof doc.addPage> | null;
     for (let i = 0; i < pages.length; i++) {
-      if (i % 2 === 0) sheet = doc.addPage([slots[i].pageW, slots[i].pageH]);
+      if (i % per === 0) sheet = doc.addPage([slots[i].pageW, slots[i].pageH]);
       sheet!.drawImage(await doc.embedJpg(pages[i].jpeg), { x: slots[i].x, y: slots[i].y, width: slots[i].w, height: slots[i].h });
     }
     return doc.save();

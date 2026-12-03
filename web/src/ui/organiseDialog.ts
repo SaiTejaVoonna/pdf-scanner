@@ -9,7 +9,7 @@ const TURNS: { id: string; label: string; deg: Turn }[] = [
 
 /** Puts the pages of a PDF in a new order, drops some, repeats some, and turns them. Pages are copied, not re-rendered. */
 export function openOrganise(): void {
-  let file: File | null = null, data: Uint8Array | null = null, count = 0, turn: Turn = 0;
+  let file: File | null = null, data: Uint8Array | null = null, count = 0, turn: Turn = 0, trim = 0;
   openDialog((close) => {
     const picker = h('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
     const info = h('small', {}, 'Choose a PDF');
@@ -19,7 +19,8 @@ export function openOrganise(): void {
     const go = h('button', { class: 'btn primary', disabled: true }, 'Save');
     const preset = (kind: keyof typeof ORDER_PRESETS) => { if (count) { order.value = ORDER_PRESETS[kind](count); status.textContent = ''; } };
     const quick = h('div', { class: 'chips' },
-      ...([['reverse', 'Reverse'], ['odd', 'Odd pages'], ['even', 'Even pages']] as const).map(([k, label]) => h('button', { class: 'chip', type: 'button', onclick: () => preset(k) }, label)));
+      ...([['reverse', 'Reverse'], ['odd', 'Odd pages'], ['even', 'Even pages']] as const).map(([k, label]) => h('button', { class: 'chip', type: 'button', onclick: () => preset(k) }, label)),
+      h('button', { class: 'chip', type: 'button', onclick: () => { order.value = `${order.value.trim()}${order.value.trim() ? ', ' : ''}blank`; } }, 'Add blank page'));
     picker.addEventListener('change', async () => {
       const f = picker.files?.[0]; picker.value = '';
       if (!f) return;
@@ -36,18 +37,20 @@ export function openOrganise(): void {
       if ('error' in r) { status.textContent = r.error; return; }
       go.disabled = true;
       try {
-        const out = await rearrangePdf(data, r.pages, turn);
+        const out = await rearrangePdf(data, r.pages, turn, trim);
         download(out, `${safeFileName(file.name.replace(/\.pdf$/i, ''), 'document')}-rearranged.pdf`);
         status.textContent = `${r.pages.length} page${r.pages.length === 1 ? '' : 's'} · ${formatBytes(out.length)}`;
       } catch { status.textContent = 'Could not rearrange this PDF.'; }
       finally { go.disabled = false; }
     });
     const turnChips = chips(TURNS.map((t) => ({ id: t.id, label: t.label })), 't0', (id) => { turn = TURNS.find((t) => t.id === id)!.deg; });
+    const trimChips = chips([{ id: 'm0', label: 'None' }, { id: 'm5', label: '5 mm' }, { id: 'm10', label: '10 mm' }, { id: 'm20', label: '20 mm' }], 'm0', (id) => { trim = Number(id.slice(1)); });
     return toolPage('Rearrange pages', close, picker,
       fileCard('pdf', 'PDF', info, () => picker.click(), 'Change'),
       orderField, quick,
-      h('p', { class: 'hint' }, 'List the pages in the order you want. Leave a page out to remove it; write it twice to copy it. 5-1 counts backwards.'),
+      h('p', { class: 'hint' }, 'Type pages in the order you want. Skip one to remove it, repeat one to copy it. 5-1 counts down; blank adds an empty page.'),
       h('div', { class: 'field' }, h('span', {}, 'Turn every page'), turnChips),
+      h('div', { class: 'field' }, h('span', {}, 'Trim every edge by'), trimChips),
       status, h('div', { class: 'row end' }, go));
   }, 'Rearrange pages').classList.add('full');
 }

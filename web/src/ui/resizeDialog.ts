@@ -36,7 +36,8 @@ export function openResize(): void {
   let results: Result[] = [];
   let mode: 'side' | 'exact' = 'side';
   let sizeId: SizeId = '1280';
-  let format: 'jpeg' | 'png' = 'jpeg';
+  let format: 'jpeg' | 'png' | 'webp' = 'jpeg';
+  let turn: 0 | 90 | 180 | 270 = 0, flip = false;
   let fit: 'crop' | 'fit' = 'crop';
   let unit: Unit = 'px';
 
@@ -85,15 +86,23 @@ export function openResize(): void {
     async function resizeOne(it: Item, side: number | null, exact: [number, number] | null, max: number | null, min: number | null, taken: Set<string>): Promise<Result> {
       const bmp = await decode(it.file);
       try {
-        const type = format === 'png' ? 'image/png' : 'image/jpeg';
-        let [w, hh] = exact ?? fitWithin(bmp.width, bmp.height, side);
+        const type = format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
+        // Turn and flip first, so everything after works on the picture the way the person wants it.
+        const srcW = turn % 180 ? bmp.height : bmp.width, srcH = turn % 180 ? bmp.width : bmp.height;
+        let source: CanvasImageSource = bmp;
+        if (turn || flip) {
+          const t = document.createElement('canvas'); t.width = srcW; t.height = srcH;
+          const tg = t.getContext('2d')!; tg.translate(srcW / 2, srcH / 2); tg.rotate((turn * Math.PI) / 180); if (flip) tg.scale(-1, 1);
+          tg.drawImage(bmp, -bmp.width / 2, -bmp.height / 2); source = t;
+        }
+        let [w, hh] = exact ?? fitWithin(srcW, srcH, side);
         const render = (cw: number, ch: number) => {
           const c = document.createElement('canvas'); c.width = cw; c.height = ch;
           const g = c.getContext('2d')!;
           g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); // a white background (also under transparent PNGs)
           g.imageSmoothingQuality = 'high';
-          if (exact) { const b = fitBox(bmp.width, bmp.height, cw, ch, fit); g.drawImage(bmp, b.sx, b.sy, b.sWidth, b.sHeight, b.dx, b.dy, b.dWidth, b.dHeight); }
-          else g.drawImage(bmp, 0, 0, cw, ch);
+          if (exact) { const b = fitBox(srcW, srcH, cw, ch, fit); g.drawImage(source, b.sx, b.sy, b.sWidth, b.sHeight, b.dx, b.dy, b.dWidth, b.dHeight); }
+          else g.drawImage(source, 0, 0, cw, ch);
           return c;
         };
         let canvas = render(w, hh);
@@ -104,7 +113,7 @@ export function openResize(): void {
           // Lower the JPEG quality first. In "longest side" mode, if that is not enough the pixels shrink too; an exact size never changes.
           let found: Blob | null = null;
           for (let attempt = 0; attempt < 12 && !found; attempt++) {
-            if (format === 'jpeg') {
+            if (format !== 'png') {
               const hit = await searchQuality(async (q) => (await canvasToBlob(canvas, type, q)).size, max, exact ? 0.15 : 0.4);
               if (hit) found = await canvasToBlob(canvas, type, hit.quality);
             } else {
@@ -121,10 +130,12 @@ export function openResize(): void {
           else { blob = await canvasToBlob(canvas, type, exact ? 0.15 : 0.4); note = 'could not reach the limit'; }
         }
         if (min !== null && blob.size < min) {
-          if (format === 'jpeg') { blob = new Blob([padJpeg(new Uint8Array(await blob.arrayBuffer()), min) as BlobPart], { type }); note = [note, 'padded to the minimum size'].filter(Boolean).join('; '); }
-          else note = [note, 'PNG cannot reach the minimum'].filter(Boolean).join('; ');
+          if (blob.type === 'image/jpeg') { blob = new Blob([padJpeg(new Uint8Array(await blob.arrayBuffer()), min) as BlobPart], { type }); note = [note, 'padded to the minimum size'].filter(Boolean).join('; '); }
+          else note = [note, 'only JPEG can be padded to a minimum size'].filter(Boolean).join('; ');
         }
-        return { name: outputName(it.file.name, format === 'png' ? 'png' : 'jpg', taken), blob, w, h: hh, before: it.file.size, note };
+        if (format === 'webp' && blob.type !== 'image/webp') note = [note, 'this browser cannot save WebP, so it is a PNG'].filter(Boolean).join('; ');
+        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+        return { name: outputName(it.file.name, ext, taken), blob, w, h: hh, before: it.file.size, note };
       } finally { bmp.close(); }
     }
 
@@ -168,11 +179,14 @@ export function openResize(): void {
       h('div', { class: 'row size-row' }, h('label', { class: 'field' }, 'Width', wIn), h('label', { class: 'field' }, 'Height', hIn), h('div', { class: 'field' }, h('span', {}, 'Unit'), unitChips)),
       dpiField, h('div', { class: 'field' }, h('span', {}, 'If the shape differs'), fitChips));
     const modeChips = chips([{ id: 'side' as const, label: 'Longest side' }, { id: 'exact' as const, label: 'Exact size' }], mode, (id) => { mode = id; sideBox.hidden = id !== 'side'; exactBox.hidden = id !== 'exact'; });
-    const formatChips = chips([{ id: 'jpeg' as const, label: 'JPEG (smaller)' }, { id: 'png' as const, label: 'PNG' }], format, (id) => { format = id; });
+    const formatChips = chips([{ id: 'jpeg' as const, label: 'JPG (smaller)' }, { id: 'png' as const, label: 'PNG' }, { id: 'webp' as const, label: 'WebP' }], format, (id) => { format = id; });
+    const turnChips = chips([{ id: 't0', label: 'No turn' }, { id: 't90', label: '90° right' }, { id: 't180', label: 'Upside down' }, { id: 't270', label: '90° left' }], 't0', (id) => { turn = ({ t0: 0, t90: 90, t180: 180, t270: 270 } as const)[id as 't0']; });
+    const flipChips = chips([{ id: 'no', label: 'Not mirrored' }, { id: 'yes', label: 'Mirror left-right' }], 'no', (id) => { flip = id === 'yes'; });
     return toolPage('Resize photo', close, picker,
       fileCard('image', 'Photos', 'Choose photos', () => picker.click(), 'Add'),
       list, modeChips, sideBox, exactBox,
-      h('div', { class: 'field' }, h('span', {}, 'Format'), formatChips),
+      h('div', { class: 'field' }, h('span', {}, 'Save as'), formatChips),
+      h('div', { class: 'field' }, h('span', {}, 'Turn'), turnChips, flipChips),
       h('div', { class: 'row size-row' }, h('label', { class: 'field' }, 'Largest file (KB)', maxKb), h('label', { class: 'field' }, 'Smallest file (KB)', minKb)),
       h('div', { class: 'hint', id: 'rs-hint' }, 'Quality is lowered to fit the largest size.'),
       status, resultList,
