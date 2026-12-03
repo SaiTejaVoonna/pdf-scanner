@@ -1,3 +1,5 @@
+import { signBox, signedPages, type SignPlace, type SignScope, type SignSize } from '../core/sign';
+import { loadSignature, openSignaturePad, saveSignature } from './signature';
 import { limitBytes, limitLabel, formatExact, SIZE_LIMITS, type SizeUnit } from '../core/bytes';
 import { compressToTarget } from '../core/compress';
 import { buildPdf, defaultName, pdfOverheadBytes, PAGE_SIZES, pickQualityForTarget, QUALITIES, safeFileName, type PageSizeName, type QualityName } from '../core/pdf';
@@ -27,6 +29,9 @@ export function openExport(): void {
   let quality: QualityName = 'high';
   let busy = false;
   let limitId = 'none';
+  let signature = loadSignature(); // PNG data address of the saved signature, or null
+  let signScope: SignScope = 'none', signPlace: SignPlace = 'right', signSize: SignSize = 'medium';
+  let signImg: HTMLImageElement | null = null;
   let limit: number | null = null; // the size limit in bytes, when one is chosen
   let closed = false;
   let estimating = true; // stops as soon as the real export starts, so two full renders never run at once
@@ -79,6 +84,24 @@ export function openExport(): void {
     customUnit.addEventListener('change', applyLimit);
     const limitChips = chips([{ id: 'none', label: 'No limit' }, ...SIZE_LIMITS.map((l) => ({ id: l.id, label: limitLabel(l.bytes) })), { id: 'custom', label: 'Custom' }], limitId, (id) => { limitId = id; applyLimit(); if (id === 'custom') customValue.focus(); });
 
+    // Signature: draw it once, then put it on the last page, the first, or every page.
+    const sigPreview = h('img', { class: 'sig-preview', alt: 'Your saved signature', hidden: true }) as HTMLImageElement;
+    const sigOptions = h('div', { class: 'stack', hidden: true });
+    const sigDraw = h('button', { class: 'btn', type: 'button' }, 'Draw signature');
+    const showSignature = () => {
+      sigPreview.hidden = !signature; if (signature) sigPreview.src = signature;
+      sigDraw.textContent = signature ? 'Draw again' : 'Draw signature';
+      sigOptions.hidden = !signature;
+      if (signature) { signImg = new Image(); signImg.src = signature; } else { signImg = null; signScope = 'none'; }
+    };
+    sigDraw.addEventListener('click', () => openSignaturePad((png) => { saveSignature(png); signature = png; if (png && signScope === 'none') { signScope = 'last'; scopeChips.replaceWith((scopeChips = makeScope())); } showSignature(); if (png) sigOptions.scrollIntoView({ block: 'nearest' }); }));
+    const makeScope = () => chips<SignScope>([{ id: 'none', label: 'None' }, { id: 'last', label: 'Last page' }, { id: 'first', label: 'First page' }, { id: 'all', label: 'Every page' }], signScope, (id) => { signScope = id; });
+    let scopeChips = makeScope();
+    sigOptions.append(scopeChips,
+      h('div', { class: 'hint' }, 'Place'), chips<SignPlace>([{ id: 'right', label: 'Bottom right' }, { id: 'center', label: 'Bottom centre' }, { id: 'left', label: 'Bottom left' }], signPlace, (id) => { signPlace = id; }),
+      h('div', { class: 'hint' }, 'Size'), chips<SignSize>([{ id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }], signSize, (id) => { signSize = id; }));
+    showSignature();
+
     const strip = h('ul', { class: 'thumbstrip', 'aria-label': 'Pages in the PDF' });
     state.pages.forEach((p, i) => {
       const img = h('img', { alt: `Page ${i + 1}`, draggable: 'false' });
@@ -116,10 +139,12 @@ export function openExport(): void {
     async function build(): Promise<{ bytes: Uint8Array; file: string; reached: boolean }> {
       const q = QUALITIES.find((x) => x.id === quality)!;
       const jpegs = [];
+      const signed = signedPages(signature && signImg ? signScope : 'none', state.pages.length);
       for (let i = 0; i < state.pages.length; i++) {
         status.textContent = `Rendering page ${i + 1} of ${state.pages.length}…`;
         progress.value = i / state.pages.length;
         const canvas = await renderPage(state.pages[i], q.maxSide);
+        if (signImg && signed.has(i)) { const b = signBox(signPlace, signSize, canvas.width, canvas.height, signImg.naturalWidth / signImg.naturalHeight); canvas.getContext('2d')!.drawImage(signImg, b.x, b.y, b.w, b.h); }
         const blob = await canvasToBlob(canvas, 'image/jpeg', q.jpeg);
         jpegs.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height });
         canvas.width = canvas.height = 0; // release memory
@@ -170,7 +195,8 @@ export function openExport(): void {
           h('h3', { class: 'lab', style: 'padding:12px 0 6px;margin:0' }, 'Image quality'), qualityRow,
           h('h3', { class: 'lab', style: 'padding:14px 0 6px;margin:0' }, 'Size limit'), limitChips, customRow, sizeHint,
           h('details', { class: 'more' }, h('summary', {}, 'More options'),
-            h('div', { class: 'stack' }, h('div', {}, h('div', { class: 'hint' }, 'Page size'), chips(PAGE_SIZES, size, (id) => { size = id; }))))), form)),
+            h('div', { class: 'stack' }, h('div', {}, h('div', { class: 'hint' }, 'Page size'), chips(PAGE_SIZES, size, (id) => { size = id; }), h('div', { class: 'hint' }, 'ID card sheet: two pages per A4 sheet at real card size, front above back.')),
+              h('div', {}, h('div', { class: 'hint' }, 'Signature'), h('div', { class: 'sig-row' }, sigPreview, sigDraw), sigOptions)))), form)),
       h('div', { class: 'sheet-foot' }, progress, status, h('div', { class: 'actions' }, share, dl), h('div', { class: 'stack', style: 'margin-top:4px' }, cancel)),
     ];
   }, 'Export PDF', () => { closed = true; });

@@ -86,7 +86,10 @@ same photos. Not measured yet. Move the engine to Rust only if it is clearly fas
 ## Other open items
 - UI: mocks are in `docs/design/next-ui/` (glass style and a "Notebook" direction). The Notebook mock was judged to look bad by the owner;
   nothing is chosen. Design skill: `.claude/skills/frontend-design`.
-- New tools planned: password remove/add, sign, ID card mode, passport photo, reorder, then OCR. Not started.
+- Tools done (3 Dec 2026): Rearrange pages, signature (in Make PDF > More options), ID card sheet layout. Still not built: password
+  remove/add (pdf-lib cannot encrypt or decrypt, so it needs another library: the owner's rule is pdf-lib only until said otherwise),
+  signing a PDF you import (needs a PDF renderer to show the page), passport photo, OCR, and a thumbnail view for Rearrange pages
+  (it takes page numbers because the app cannot draw an imported PDF). Signature position is not previewed before the PDF is made.
 - Android: **`webapp/` packs the web app as an Android app** (16 Nov 2026): a WebView that serves `web/dist` from the APK under
   `https://appassets.androidplatform.net/`, with no INTERNET permission. `MainActivity.kt` connects the camera permission, the file
   picker, the back button, sharing and saving (Downloads); `assets/shell.js` is the page side of that. Build: `npm run build` in

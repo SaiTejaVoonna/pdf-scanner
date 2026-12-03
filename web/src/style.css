@@ -322,3 +322,12 @@ dialog .toasts { bottom: 24px; }
 .tool-tile .tool-ic { width: 40px; height: 40px; border-radius: 12px; }
 .tool-tile strong { font-size: .95rem; white-space: nowrap; }
 .tool-tile .hint { white-space: nowrap; }
+
+/* signature pad and its place in the Make PDF sheet */
+.sigwrap { position: relative; margin: 6px 0 12px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--gline); overflow: hidden; }
+.sigpad { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+.sig-hint { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #9a9ba2; pointer-events: none; font-size: 1.1rem; }
+.sig-hint:not([hidden])::after { content: ''; display: block; margin: 36px 16% 0; border-top: 1px dashed #c9cad0; }
+.sig-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.sig-preview { height: 44px; max-width: 45%; object-fit: contain; background: #fff; border-radius: 8px; padding: 4px 8px; box-shadow: inset 0 0 0 1px var(--gline); }
+.sig-row .btn { flex: 1; }

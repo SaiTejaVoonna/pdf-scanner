@@ -2,6 +2,7 @@ import { h } from '../dom';
 import { openCombine } from './combineDialog';
 import { openCompress } from './compressDialog';
 import { icon, type IconName } from './icons';
+import { openOrganise } from './organiseDialog';
 import { openResize } from './resizeDialog';
 import { openSplit } from './splitDialog';
 
@@ -10,6 +11,7 @@ const TOOLS: { name: string; note: string; icon: IconName; color: string; open: 
   { name: 'Resize photo', note: 'Pixels or file size', icon: 'resize', color: '#8a5cf0', open: openResize },
   { name: 'Combine PDFs', note: 'Join PDFs', icon: 'combine', color: '#2fa84f', open: openCombine },
   { name: 'Split PDF', note: 'Pick pages', icon: 'split', color: '#e08a1e', open: openSplit },
+  { name: 'Rearrange pages', note: 'Order, remove, turn', icon: 'rotate', color: '#d6456b', open: openOrganise },
 ];
 
 /** The Tools tab: tools that work on files you already have. Everything runs on this device. */

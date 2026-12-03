@@ -1,8 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
 
-export type PageSizeName = 'a4' | 'letter' | 'match';
+export type PageSizeName = 'a4' | 'letter' | 'match' | 'idcard';
 export const PAGE_SIZES: { id: PageSizeName; label: string }[] = [
-  { id: 'a4', label: 'A4' }, { id: 'letter', label: 'US Letter' }, { id: 'match', label: 'Match image' },
+  { id: 'a4', label: 'A4' }, { id: 'letter', label: 'US Letter' }, { id: 'match', label: 'Match image' }, { id: 'idcard', label: 'ID card sheet' },
 ];
 export type QualityName = 'high' | 'balanced' | 'small' | 'tiny';
 /** Longest image side in pixels and JPEG quality (0..1), best quality first. */
@@ -34,7 +34,7 @@ const MATCH_DPI = 150;
 export interface Layout { pageW: number; pageH: number; x: number; y: number; w: number; h: number }
 
 /** Page box and image placement: scaled to fit, centred, orientation follows the image. */
-export function layout(size: PageSizeName, imageW: number, imageH: number): Layout {
+export function layout(size: Exclude<PageSizeName, 'idcard'>, imageW: number, imageH: number): Layout {
   if (size === 'match') {
     const w = (imageW * 72) / MATCH_DPI, h = (imageH * 72) / MATCH_DPI;
     return { pageW: w, pageH: h, x: 0, y: 0, w, h };
@@ -49,6 +49,26 @@ export function layout(size: PageSizeName, imageW: number, imageH: number): Layo
 
 export interface PageJpeg { jpeg: Uint8Array; width: number; height: number }
 
+const MM = 72 / 25.4;
+/** An ID card is 85.6 mm on its long side: it is printed at that size, so a photocopy of the sheet is the right size. */
+export const ID_CARD_LONG_MM = 85.6;
+const ID_TOP_MM = 40, ID_GAP_MM = 12;
+
+/** Where the cards of an "ID card sheet" go: A4, two cards to a sheet (front above back), centred, at real size. */
+export function idCardSlots(sizes: { width: number; height: number }[]): { pageW: number; pageH: number; x: number; y: number; w: number; h: number }[] {
+  const [pageW, pageH] = FIXED.a4;
+  const long = ID_CARD_LONG_MM * MM;
+  let cursor = pageH - ID_TOP_MM * MM;
+  return sizes.map((s, i) => {
+    const k = long / Math.max(s.width, s.height);
+    const w = s.width * k, h = s.height * k;
+    if (i % 2 === 0) cursor = pageH - ID_TOP_MM * MM; // a new sheet starts every second card
+    const y = cursor - h;
+    cursor = y - ID_GAP_MM * MM;
+    return { pageW, pageH, x: (pageW - w) / 2, y, w, h };
+  });
+}
+
 /** Builds a multipage PDF, embedding each JPEG as-is (no re-encoding). */
 export async function buildPdf(pages: PageJpeg[], size: PageSizeName, title: string): Promise<Uint8Array> {
   if (pages.length === 0) throw new Error('A PDF needs at least one page');
@@ -56,6 +76,15 @@ export async function buildPdf(pages: PageJpeg[], size: PageSizeName, title: str
   doc.setTitle(title);
   doc.setProducer('PDF Scanner');
   doc.setCreator('PDF Scanner');
+  if (size === 'idcard') {
+    const slots = idCardSlots(pages);
+    let sheet = null as ReturnType<typeof doc.addPage> | null;
+    for (let i = 0; i < pages.length; i++) {
+      if (i % 2 === 0) sheet = doc.addPage([slots[i].pageW, slots[i].pageH]);
+      sheet!.drawImage(await doc.embedJpg(pages[i].jpeg), { x: slots[i].x, y: slots[i].y, width: slots[i].w, height: slots[i].h });
+    }
+    return doc.save();
+  }
   for (const p of pages) {
     const img = await doc.embedJpg(p.jpeg);
     const g = layout(size, p.width, p.height);

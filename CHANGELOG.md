@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (work branch, not in the live app)
+- Web, new: **Rearrange pages** tool (new order, drop or copy pages, turn them; text and quality untouched), **Signature** (draw once with a finger, kept only on this device, stamped on the last, first or every page, bottom right, centre or left, three sizes), and an **ID card sheet** page layout (two cards to an A4 sheet at real 85.6 mm size, front above back).
 - Web, Make PDF: sizes are now exact and the same everywhere (1 KB = 1,000 bytes, as phones and Chrome show it; a file inside a limit counted this way is also inside it counted in 1,024s). New size limit chips (50 KB to 2 MB, or your own number in KB or MB) that squeeze the PDF until it fits and say so, with the exact byte count. Action buttons stay in view on a small screen; "Create and share" is named for what it does; the saved screen no longer repeats the file line.
 - Web: sharper page thumbnails; no stray focus ring after opening the page editor; "Full image" sits in its own strip; the pages tray on the camera is shorter with clearer reorder arrows; page cards no longer glare in dark mode.
 - Web, Black & white: thinner, cleaner text (light is evened out first, then a soft threshold) instead of swollen blobs.
