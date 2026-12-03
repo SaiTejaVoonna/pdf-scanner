@@ -254,7 +254,7 @@ test('resizes images to a size and a file-size limit, and downloads a valid ZIP'
   await expect(dlg.locator('.list li')).toHaveCount(2);
   await dlg.getByRole('radio', { name: 'Just make it smaller' }).click();
   await dlg.getByRole('radio', { name: 'Small 800' }).click();
-  await dlg.getByRole('radio', { name: 'Custom' }).click();
+  await dlg.getByRole('radio', { name: 'Custom' }).last().click(); // the file-size one (the first is the pixel size)
   await dlg.getByLabel('Largest file in KB').fill('30');
   await dlg.getByRole('button', { name: 'Resize', exact: true }).click();
   const rows = dlg.getByRole('list', { name: 'Resized images' }).locator('li');
