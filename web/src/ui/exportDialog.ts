@@ -3,7 +3,7 @@ import { signBox, signedPages, type SignPlace, type SignScope, type SignSize } f
 import { loadSignature, openSignaturePad, saveSignature } from './signature';
 import { limitBytes, limitLabel, formatExact, SIZE_LIMITS, type SizeUnit } from '../core/bytes';
 import { compressToTarget } from '../core/compress';
-import { buildPdf, defaultName, pdfOverheadBytes, PAGE_SIZES, pickQualityForTarget, QUALITIES, safeFileName, type PageSizeName, type QualityName } from '../core/pdf';
+import { GRIDS, gridSlots, idCardSlots, buildPdf, defaultName, pdfOverheadBytes, PAGE_SIZES, pickQualityForTarget, QUALITIES, safeFileName, type PageSizeName, type QualityName } from '../core/pdf';
 import { chips, download, formatBytes, h, openSheet, toast } from '../dom';
 import { canvasToBlob, reencodeJpeg, renderPage } from '../imaging';
 import { currentDoc, recordExport, state } from '../store';
@@ -90,10 +90,23 @@ export function openExport(): void {
     const previewCanvas = h('canvas', { class: 'xp-canvas', role: 'img', 'aria-label': 'Preview of a page with your marks' }) as HTMLCanvasElement;
     const previewBox = h('div', { class: 'xp', hidden: true }, previewCanvas, h('div', { class: 'hint' }, 'Preview'));
     let previewTimer = 0, previewSeq = 0;
+    const paintSheet = async () => { // the first sheet of a "several per page" layout, with the pages where they will be printed
+      const per = size === 'idcard' ? 2 : GRIDS[size as 'grid2'].cols * GRIDS[size as 'grid2'].rows, seq = ++previewSeq;
+      const shown = await Promise.all(state.pages.slice(0, per).map((p) => renderPage(p, 360)));
+      if (closed || seq !== previewSeq) { shown.forEach((c) => { c.width = c.height = 0; }); return; }
+      const dims = shown.map((c) => ({ width: c.width, height: c.height }));
+      const slots = size === 'idcard' ? idCardSlots(dims) : gridSlots(dims, GRIDS[size as 'grid2'].cols, GRIDS[size as 'grid2'].rows);
+      const k = 520 / slots[0].pageW;
+      previewCanvas.width = Math.round(slots[0].pageW * k); previewCanvas.height = Math.round(slots[0].pageH * k);
+      const g = previewCanvas.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+      shown.forEach((c, i) => { const t = slots[i]; g.drawImage(c, t.x * k, (t.pageH - t.y - t.h) * k, t.w * k, t.h * k); c.width = c.height = 0; });
+      (previewBox.lastElementChild as HTMLElement).textContent = `Preview · first sheet (${state.pages.length} page${state.pages.length === 1 ? '' : 's'} on ${Math.ceil(state.pages.length / per)} sheet${Math.ceil(state.pages.length / per) === 1 ? '' : 's'})`;
+    };
     const paintPreview = async () => {
-      const n = state.pages.length, active = (signature && signScope !== 'none') || !isPlain(marks);
+      const n = state.pages.length, sheet = size === 'idcard' || size === 'grid2' || size === 'grid4' || size === 'grid6', active = sheet || (signature && signScope !== 'none') || !isPlain(marks);
       previewBox.hidden = !active || n === 0;
       if (previewBox.hidden) return;
+      if (sheet) { try { await paintSheet(); } catch { previewBox.hidden = true; } return; }
       const carrier = signature && signScope !== 'none' ? signedPages(signScope, n) : marks.stamp.trim() ? signedPages(marks.stampScope, n) : null;
       const idx = carrier && carrier.size ? [...carrier][0] : 0, seq = ++previewSeq;
       try {

@@ -32,7 +32,9 @@ it has loaded once.
 - Or set a limit ("keep under 1 MB") and it picks the best quality that fits.
 
 **Tools**
-- Compress PDF, Resize photo (by pixels or file size), Combine PDFs, Split PDF.
+- Passport photo (exact size, print sheets), Resize photo (form sizes, px/mm/cm/in, file-size limit, rotate and mirror, WebP), Compress PDF, Combine PDFs, Split PDF and Rearrange pages (you see the pages and tap or move them), PDF to photos, Fill form, PDF details.
+- Make PDF: size limit in KB or MB with exact sizes, page numbers, watermark, a text stamp, a drawn signature (kept only on your device), and 2, 4 or 6 pages or ID cards per sheet, with a live preview.
+- Everything runs on the device: no uploads, no accounts, no limits, no watermark. Not built: password add or remove, OCR, and signing an imported PDF (they need another library or a PDF renderer).
 - Combining keeps text and vectors as they are. Nothing gets re-rendered into a blurry image.
 
 **Not there yet:** OCR / searchable text, sync, password-protected PDFs. Auto-crop is good, not perfect: busy
